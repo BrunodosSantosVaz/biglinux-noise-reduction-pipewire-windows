@@ -6,9 +6,22 @@ use cpal::traits::{DeviceTrait, HostTrait};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// How the filtered voice reaches the other applications.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// Windows runs the filter on the real microphone (the APO): every
+    /// application keeps using the microphone it already uses.
+    #[default]
+    Apo,
+    /// The app filters and plays the voice into a virtual cable (VB-CABLE).
+    Cable,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeviceChoice {
+    pub mode: Mode,
     /// The real microphone. `None` = Windows default input.
     pub mic: Option<String>,
     /// Where the filtered microphone is played: the virtual cable's input.

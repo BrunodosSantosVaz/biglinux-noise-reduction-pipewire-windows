@@ -121,6 +121,259 @@ static WINDOWS_TEXT: &[(&str, &[(&str, &str)])] = &[
     ("Stop", &[("pt", "Parar"), ("es", "Detener")]),
     ("Running", &[("pt", "Funcionando"), ("es", "Funcionando")]),
     ("Stopped", &[("pt", "Parado"), ("es", "Detenido")]),
+    // The APO, the virtual cable fallback and About.
+    (
+        "Your microphone",
+        &[("pt", "Seu microfone"), ("es", "Su micrófono")],
+    ),
+    (
+        "The filter is still on directly in this microphone, so the voice would be filtered twice.",
+        &[("pt", "O filtro ainda está ligado direto neste microfone, então a voz seria filtrada duas vezes."), ("es", "El filtro sigue activo directamente en este micrófono, así que la voz se filtraría dos veces.")],
+    ),
+    (
+        "Turn off in the microphone",
+        &[("pt", "Desligar do microfone"), ("es", "Desactivar en el micrófono")],
+    ),
+    (
+        "Windows did not accept the change. Details are in %ProgramData%\\FiltrarRuidos\\last-error.txt.",
+        &[("pt", "O Windows não aceitou a mudança. Os detalhes estão em %ProgramData%\\FiltrarRuidos\\last-error.txt."), ("es", "Windows no aceptó el cambio. Los detalles están en %ProgramData%\\FiltrarRuidos\\last-error.txt.")],
+    ),
+    (
+        "Administrator permission was not given.",
+        &[("pt", "A permissão de administrador não foi dada."), ("es", "No se concedió el permiso de administrador.")],
+    ),
+    (
+        "Applying… confirm Windows' permission request.",
+        &[("pt", "Aplicando… confirme o pedido de permissão do Windows."), ("es", "Aplicando… confirme la solicitud de permiso de Windows.")],
+    ),
+    (
+        "The PC's sound stops for a few seconds while Windows restarts its audio service.",
+        &[("pt", "O som do PC para por alguns segundos enquanto o Windows reinicia o serviço de áudio."), ("es", "El sonido del PC se detiene unos segundos mientras Windows reinicia su servicio de audio.")],
+    ),
+    (
+        "Working: the filter is on directly in the microphone",
+        &[("pt", "Funcionando: o filtro está ligado direto no microfone"), ("es", "Funcionando: el filtro está activo directamente en el micrófono")],
+    ),
+    (
+        "Discord, Meet, OBS and every other app already get the clean voice. In them, keep choosing your own microphone:",
+        &[("pt", "Discord, Meet, OBS e todos os outros apps já recebem a voz limpa. Neles, continue escolhendo o seu próprio microfone:"), ("es", "Discord, Meet, OBS y todas las demás aplicaciones ya reciben la voz limpia. En ellas, siga eligiendo su propio micrófono:")],
+    ),
+    (
+        "channels",
+        &[("pt", "canais"), ("es", "canales")],
+    ),
+    (
+        "The filter is passing the microphone through",
+        &[("pt", "O filtro está deixando o microfone passar sem filtrar"), ("es", "El filtro está dejando pasar el micrófono sin filtrar")],
+    ),
+    (
+        "The filter is not on in this microphone yet",
+        &[("pt", "O filtro ainda não está ligado neste microfone"), ("es", "El filtro aún no está activo en este micrófono")],
+    ),
+    (
+        "Turn it on once and every app gets the clean voice from",
+        &[("pt", "Ligue uma vez e todos os apps passam a receber a voz limpa do"), ("es", "Actívelo una vez y todas las aplicaciones recibirán la voz limpia de")],
+    ),
+    (
+        "Turn on in the microphone",
+        &[("pt", "Ligar no microfone"), ("es", "Activar en el micrófono")],
+    ),
+    (
+        "Windows asks for administrator permission. The PC's sound stops for a few seconds while the audio service restarts.",
+        &[("pt", "O Windows vai pedir permissão de administrador. O som do PC para por alguns segundos enquanto o serviço de áudio reinicia."), ("es", "Windows pedirá permiso de administrador. El sonido del PC se detiene unos segundos mientras se reinicia el servicio de audio.")],
+    ),
+    (
+        "Checking that Windows loaded the filter…",
+        &[("pt", "Verificando se o Windows carregou o filtro…"), ("es", "Comprobando que Windows cargó el filtro…")],
+    ),
+    (
+        "Speak into the microphone or wait a few seconds.",
+        &[("pt", "Fale no microfone ou aguarde alguns segundos."), ("es", "Hable al micrófono o espere unos segundos.")],
+    ),
+    (
+        "Audio enhancements are disabled for this microphone",
+        &[("pt", "As melhorias de áudio estão desativadas neste microfone"), ("es", "Las mejoras de audio están desactivadas en este micrófono")],
+    ),
+    (
+        "Windows skips every effect, this filter included (Sound settings → microphone → Advanced → “Disable all enhancements”).",
+        &[("pt", "O Windows pula todos os efeitos, inclusive este filtro (Configurações de som → microfone → Avançado → “Desativar todos os aprimoramentos”)."), ("es", "Windows omite todos los efectos, incluido este filtro (Configuración de sonido → micrófono → Avanzado → “Deshabilitar todas las mejoras”).")],
+    ),
+    (
+        "Turn on again",
+        &[("pt", "Ligar de novo"), ("es", "Activar de nuevo")],
+    ),
+    (
+        "Windows did not load the filter in this microphone",
+        &[("pt", "O Windows não carregou o filtro neste microfone"), ("es", "Windows no cargó el filtro en este micrófono")],
+    ),
+    (
+        "The filter component is not installed. Reinstall the app.",
+        &[("pt", "O componente do filtro não está instalado. Reinstale o app."), ("es", "El componente del filtro no está instalado. Reinstale la aplicación.")],
+    ),
+    (
+        "Some audio drivers do not accept effects from other programs, or the microphone is used in “raw” mode.",
+        &[("pt", "Alguns drivers de áudio não aceitam efeitos de outros programas, ou o microfone está sendo usado no modo “bruto” (raw)."), ("es", "Algunos controladores de audio no aceptan efectos de otros programas, o el micrófono se usa en modo “sin procesar” (raw).")],
+    ),
+    (
+        "Alternative: a virtual cable",
+        &[("pt", "Alternativa: um cabo virtual"), ("es", "Alternativa: un cable virtual")],
+    ),
+    (
+        "VB-CABLE is installed: the app can filter the voice and send it through the cable.",
+        &[("pt", "O VB-CABLE está instalado: o app pode filtrar a voz e mandá-la pelo cabo."), ("es", "VB-CABLE está instalado: la aplicación puede filtrar la voz y enviarla por el cable.")],
+    ),
+    (
+        "Use the virtual cable (VB-CABLE)",
+        &[("pt", "Usar o cabo virtual (VB-CABLE)"), ("es", "Usar el cable virtual (VB-CABLE)")],
+    ),
+    (
+        "Install VB-CABLE (free), restart the PC and choose “Virtual cable” here. In the other apps, the microphone is then “CABLE Output”.",
+        &[("pt", "Instale o VB-CABLE (gratuito), reinicie o PC e escolha “Cabo virtual” aqui. Nos outros apps, o microfone passa a ser “CABLE Output”."), ("es", "Instale VB-CABLE (gratis), reinicie el PC y elija “Cable virtual” aquí. En las demás aplicaciones, el micrófono pasa a ser “CABLE Output”.")],
+    ),
+    (
+        "Download VB-CABLE (free)",
+        &[("pt", "Baixar o VB-CABLE (gratuito)"), ("es", "Descargar VB-CABLE (gratis)")],
+    ),
+    (
+        "How the clean voice reaches the apps",
+        &[("pt", "Como a voz limpa chega aos apps"), ("es", "Cómo llega la voz limpia a las aplicaciones")],
+    ),
+    (
+        "Directly in the microphone (recommended)",
+        &[("pt", "Direto no microfone (recomendado)"), ("es", "Directamente en el micrófono (recomendado)")],
+    ),
+    (
+        "Virtual cable (VB-CABLE)",
+        &[("pt", "Cabo virtual (VB-CABLE)"), ("es", "Cable virtual (VB-CABLE)")],
+    ),
+    (
+        "Directly in the microphone (APO)",
+        &[("pt", "Direto no microfone (APO)"), ("es", "Directamente en el micrófono (APO)")],
+    ),
+    (
+        "working",
+        &[("pt", "funcionando"), ("es", "funcionando")],
+    ),
+    (
+        "off in this microphone",
+        &[("pt", "desligado neste microfone"), ("es", "desactivado en este micrófono")],
+    ),
+    (
+        "checking",
+        &[("pt", "verificando"), ("es", "comprobando")],
+    ),
+    (
+        "enhancements disabled",
+        &[("pt", "melhorias desativadas"), ("es", "mejoras desactivadas")],
+    ),
+    (
+        "not loaded by Windows",
+        &[("pt", "não carregado pelo Windows"), ("es", "no cargado por Windows")],
+    ),
+    (
+        "not installed",
+        &[("pt", "não instalado"), ("es", "no instalado")],
+    ),
+    (
+        "yes",
+        &[("pt", "sim"), ("es", "sí")],
+    ),
+    (
+        "no",
+        &[("pt", "não"), ("es", "no")],
+    ),
+    (
+        "Filter noise for Windows",
+        &[("pt", "Filtrar ruídos para Windows"), ("es", "Filtrar ruidos para Windows")],
+    ),
+    (
+        "System",
+        &[("pt", "Sistema"), ("es", "Sistema")],
+    ),
+    (
+        "Processor",
+        &[("pt", "Processador"), ("es", "Procesador")],
+    ),
+    (
+        "threads",
+        &[("pt", "threads"), ("es", "hilos")],
+    ),
+    (
+        "Memory",
+        &[("pt", "Memória"), ("es", "Memoria")],
+    ),
+    (
+        "Mode",
+        &[("pt", "Modo"), ("es", "Modo")],
+    ),
+    (
+        "Components",
+        &[("pt", "Componentes"), ("es", "Componentes")],
+    ),
+    (
+        "echo",
+        &[("pt", "eco"), ("es", "eco")],
+    ),
+    (
+        "Folder",
+        &[("pt", "Pasta"), ("es", "Carpeta")],
+    ),
+    (
+        "Version",
+        &[("pt", "Versão"), ("es", "Versión")],
+    ),
+    (
+        "Unofficial port of BigLinux's microphone noise reduction (DeepFilterNet3 and DPDFNet).",
+        &[("pt", "Porte não oficial da redução de ruído do microfone do BigLinux (DeepFilterNet3 e DPDFNet)."), ("es", "Port no oficial de la reducción de ruido del micrófono de BigLinux (DeepFilterNet3 y DPDFNet).")],
+    ),
+    (
+        "Developer",
+        &[("pt", "Desenvolvedor"), ("es", "Desarrollador")],
+    ),
+    (
+        "Project",
+        &[("pt", "Projeto"), ("es", "Proyecto")],
+    ),
+    (
+        "Repository",
+        &[("pt", "Repositório"), ("es", "Repositorio")],
+    ),
+    (
+        "Report a problem",
+        &[("pt", "Reportar um problema"), ("es", "Informar un problema")],
+    ),
+    (
+        "Original",
+        &[("pt", "Original"), ("es", "Original")],
+    ),
+    (
+        "BigLinux “Filter noise” (biglinux-noise-reduction-pipewire)",
+        &[("pt", "“Filtrar ruídos” do BigLinux (biglinux-noise-reduction-pipewire)"), ("es", "“Filtrar ruidos” de BigLinux (biglinux-noise-reduction-pipewire)")],
+    ),
+    (
+        "License",
+        &[("pt", "Licença"), ("es", "Licencia")],
+    ),
+    (
+        "System information",
+        &[("pt", "Informações do sistema"), ("es", "Información del sistema")],
+    ),
+    (
+        "Copy",
+        &[("pt", "Copiar"), ("es", "Copiar")],
+    ),
+    (
+        "Paste it in bug reports.",
+        &[("pt", "Cole nos relatos de problema."), ("es", "Péguelo en los informes de errores.")],
+    ),
+    (
+        "Directly in the microphone, echo cancellation is not available yet: the filter does not hear the speakers. Use headphones, or the virtual cable mode.",
+        &[("pt", "Direto no microfone, o cancelamento de eco ainda não está disponível: o filtro não ouve os alto-falantes. Use fones de ouvido, ou o modo cabo virtual."), ("es", "Directamente en el micrófono, la cancelación de eco aún no está disponible: el filtro no oye los altavoces. Use auriculares, o el modo cable virtual.")],
+    ),
+    (
+        "Noise reduction off",
+        &[("pt", "Redução de ruído desligada"), ("es", "Reducción de ruido desactivada")],
+    ),
 ];
 
 /// Minimal gettext `.po` reader: msgid/msgstr pairs with continuation lines.
@@ -194,5 +447,42 @@ mod tests {
         assert_eq!(m.get("Noise reduction").map(String::as_str), Some("Redução de ruído"));
         assert_eq!(pick("pt-BR"), Some("pt_BR"));
         assert_eq!(pick("es-MX"), Some("es"));
+    }
+
+    /// Every text of the window has a Portuguese translation, from the
+    /// original catalogue or from WINDOWS_TEXT.
+    #[test]
+    fn every_window_text_is_translated_to_portuguese() {
+        let po = parse_po(LOCALES.iter().find(|(c, _)| *c == "pt_BR").unwrap().1);
+        let src = include_str!("gui.rs");
+        let mut missing = Vec::new();
+        let mut checked = 0;
+        for (i, _) in src.match_indices("tr(") {
+            let rest = src[i + 3..].trim_start();
+            let Some(body) = rest.strip_prefix('"') else { continue };
+            let mut id = String::new();
+            let mut chars = body.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '"' => break,
+                    '\\' => match chars.next() {
+                        Some('n') => id.push('\n'),
+                        Some(other) => id.push(other),
+                        None => break,
+                    },
+                    c => id.push(c),
+                }
+            }
+            checked += 1;
+            let in_po = po.get(&id).is_some_and(|t| !t.is_empty());
+            let in_windows = WINDOWS_TEXT
+                .iter()
+                .any(|(m, ts)| *m == id && ts.iter().any(|(l, _)| *l == "pt"));
+            if !in_po && !in_windows {
+                missing.push(id);
+            }
+        }
+        assert!(checked > 80, "found only {checked} texts");
+        assert!(missing.is_empty(), "untranslated: {missing:#?}");
     }
 }
