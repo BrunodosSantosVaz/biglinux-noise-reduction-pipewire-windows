@@ -4,11 +4,12 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod apo;
 mod devices;
-mod dsp;
 mod engine;
 mod gui;
 mod i18n;
+mod sysinfo;
 
 use std::path::PathBuf;
 
@@ -40,6 +41,11 @@ fn resources() -> (bl_chain::SearchPath, PathBuf) {
 }
 
 fn main() -> eframe::Result {
+    // The elevated APO steps run as this same executable with a switch.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = apo::cli(&args) {
+        std::process::exit(code);
+    }
     env_logger::init();
     i18n::init();
     let (search, model) = resources();

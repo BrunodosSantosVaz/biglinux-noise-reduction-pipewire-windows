@@ -230,34 +230,48 @@ dependencies = [
 
 [[package]]
 name = "bl-aec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gtcrn-aec",
  "ops",
 ]
 
 [[package]]
+name = "bl-apo"
+version = "0.2.0"
+dependencies = [
+ "bl-chain",
+ "bl-core",
+ "bl-live",
+ "rtrb",
+ "serde_json",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "bl-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bl-aec",
  "bl-chain",
  "bl-core",
+ "bl-live",
  "cpal",
  "dirs",
  "eframe",
  "env_logger",
  "log",
  "rtrb",
- "rubato",
  "serde",
  "serde_json",
  "sys-locale",
+ "windows",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
 name = "bl-chain"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bl-core",
  "libloading",
@@ -265,7 +279,7 @@ dependencies = [
 
 [[package]]
 name = "bl-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "gio",
@@ -274,6 +288,18 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "bl-live"
+version = "0.2.0"
+dependencies = [
+ "bl-chain",
+ "bl-core",
+ "rubato",
+ "serde",
+ "serde_json",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -875,7 +901,7 @@ dependencies = [
 
 [[package]]
 name = "fftw-shim"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "realfft",
 ]
