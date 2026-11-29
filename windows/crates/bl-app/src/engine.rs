@@ -4,12 +4,14 @@
 //! cancels the speakers' echo (GTCRN-AEC, as `module-echo-cancel` does),
 //! runs the filter graph the original code built and plays the result on a
 //! device — the virtual cable for the microphone, the real speakers for the
-//! system-audio filter. Settings changes become live control updates when the
+//! system-audio filter. With the APO the microphone is already filtered by
+//! Windows itself: the path then only feeds the meters and "Listen back". Settings changes become live control updates when the
 //! graph's topology is unchanged, and a new graph otherwise, as the original
 //! decides between a live update and a reload.
 
-use crate::devices::{self, DeviceChoice};
-use crate::dsp;
+use crate::devices::{self, DeviceChoice, Mode};
+use bl_live::chain::{RATE, mic_spec};
+use bl_live::dsp;
 use bl_aec::EchoCanceller;
 use bl_chain::{Graph, GraphSpec, SearchPath};
 use bl_core::config::{AppSettings, EchoMode};
@@ -20,7 +22,6 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-pub const RATE: u32 = 48_000;
 /// One DFN3 hop: the graph runs in 10 ms blocks.
 const BLOCK: usize = 480;
 /// How long "Listen back" waits before playing your voice (the original's 2 s).
@@ -184,7 +185,8 @@ struct Worker {
     aec: Option<Box<EchoCanceller>>,
     input: Capture,
     reference: Option<Capture>,
-    out: Playback,
+    /// `None` with the APO: nothing to play, the meters only.
+    out: Option<Playback>,
     monitor: Option<(rtrb::Producer<f32>, usize)>,
     meters: Arc<Meters>,
 }
@@ -194,7 +196,7 @@ impl Worker {
         let k = self.graph.n_inputs().max(1);
         let mut rs_in = dsp::Stream::new(self.input.rate, RATE, k);
         let mut rs_ref = self.reference.as_ref().map(|r| dsp::Stream::new(r.rate, RATE, 1));
-        let mut rs_out = dsp::Stream::new(RATE, self.out.rate, 2);
+        let mut rs_out = self.out.as_ref().map(|o| dsp::Stream::new(RATE, o.rate, 2));
         let mut fifo: Vec<Vec<f32>> = vec![Vec::new(); k];
         let mut fifo_ref: Vec<f32> = Vec::new();
         let mut raw = Vec::new();
@@ -293,11 +295,14 @@ impl Worker {
                         let _ = m.push(0.5 * (outs[0][i] + outs[1][i]));
                     }
                 }
+                let (Some(out), Some(rs_out)) = (self.out.as_mut(), rs_out.as_mut()) else {
+                    continue;
+                };
                 for c in &mut converted {
                     c.clear();
                 }
                 rs_out.process(&[&outs[0], &outs[1]], &mut converted);
-                let och = self.out.channels.max(1);
+                let och = out.channels.max(1);
                 for i in 0..converted[0].len() {
                     for c in 0..och {
                         let v = if och == 1 {
@@ -305,7 +310,7 @@ impl Worker {
                         } else {
                             converted[c % 2][i]
                         };
-                        let _ = self.out.ring.push(v);
+                        let _ = out.ring.push(v);
                     }
                 }
             }
@@ -313,17 +318,6 @@ impl Worker {
         self.meters.running.store(false, Ordering::Relaxed);
     }
 }
-
-/// A graph that only fans the microphone out to two channels: what reaches
-/// the virtual cable when every filter is off (on Linux apps then read the
-/// raw microphone directly).
-const PASSTHROUGH: &str = r#"{ filter.graph = { nodes = [
-    { type = builtin name = "copy_l" plugin = "builtin" label = "copy" }
-    { type = builtin name = "copy_r" plugin = "builtin" label = "copy" }
-  ]
-  links = [ ]
-  inputs = [ "copy_l:In" ]
-  outputs = [ "copy_l:Out" "copy_r:Out" ] } }"#;
 
 pub struct Engine {
     mic: Option<Path>,
@@ -345,17 +339,6 @@ pub fn effective(s: &AppSettings, speakers: &str) -> AppSettings {
     s.runtime_settings()
 }
 
-fn mic_spec(eff: &AppSettings) -> Result<GraphSpec, String> {
-    if bl_core::pipeline::mic_chain_wanted(eff) {
-        GraphSpec::parse(&bl_core::pipeline::build_mic_conf(eff))
-    } else {
-        // Copy fans out: the copy_r input follows copy_l's input.
-        let mut spec = GraphSpec::parse(PASSTHROUGH)?;
-        spec.inputs.push(("copy_r".into(), "In".into()));
-        Ok(spec)
-    }
-}
-
 impl Engine {
     pub fn new(search: SearchPath, model: std::path::PathBuf) -> Self {
         Self {
@@ -366,6 +349,13 @@ impl Engine {
             search,
             model,
         }
+    }
+
+    /// Drops every stream, so the next [`Engine::apply`] opens them again
+    /// (after the Windows audio service restarted, old streams are dead).
+    pub fn reset(&mut self) {
+        self.mic = None;
+        self.system = None;
     }
 
     /// Brings the engine to `s` with devices `d`, as the original's
@@ -387,6 +377,9 @@ impl Engine {
     }
 
     fn apply_mic(&mut self, eff: &AppSettings, d: &DeviceChoice) -> Result<(), String> {
+        if d.mode == Mode::Apo {
+            return self.apply_mic_apo(d);
+        }
         let spec = mic_spec(eff)?;
         let virtual_out = d.virtual_out.clone().or_else(|| {
             devices::outputs().into_iter().find(|n| devices::is_virtual_cable(n))
@@ -442,13 +435,45 @@ impl Engine {
                 aec,
                 input,
                 reference,
-                out,
+                out: Some(out),
                 monitor: None,
                 meters: self.mic_meters.clone(),
             },
             streams,
             spec,
             aec_on,
+            want,
+        ));
+        Ok(())
+    }
+
+    /// With the APO, Windows filters the microphone for every application;
+    /// the app opens it like any of them (which also wakes the APO up) for
+    /// the meters and "Listen back", without filtering it a second time.
+    fn apply_mic_apo(&mut self, d: &DeviceChoice) -> Result<(), String> {
+        let want = (d.mic.clone(), None, None);
+        if self.mic.as_ref().is_some_and(|p| p.devices == want) {
+            return Ok(());
+        }
+        self.mic = None;
+        let mut spec = GraphSpec::parse(bl_live::chain::PASSTHROUGH)?;
+        spec.inputs.push(("copy_r".into(), "In".into()));
+        let graph = Graph::build(&spec, RATE, &self.search)?;
+        let input = devices::find_input(d.mic.as_deref()).ok_or("no-microphone")?;
+        let (st_in, input) = capture(&input, false)?;
+        self.mic = Some(start(
+            Worker {
+                graph,
+                aec: None,
+                input,
+                reference: None,
+                out: None,
+                monitor: None,
+                meters: self.mic_meters.clone(),
+            },
+            vec![st_in],
+            spec,
+            false,
             want,
         ));
         Ok(())
@@ -489,7 +514,7 @@ impl Engine {
                 aec: None,
                 input,
                 reference: None,
-                out,
+                out: Some(out),
                 monitor: None,
                 meters: self.system_meters.clone(),
             },

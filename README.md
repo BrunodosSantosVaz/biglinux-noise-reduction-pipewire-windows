@@ -29,6 +29,8 @@
 
 Fork de [`biglinux/biglinux-noise-reduction-pipewire`](https://github.com/biglinux/biglinux-noise-reduction-pipewire), o **Filtrar ruídos** do BigLinux. A rede neural limpa a sua voz em tempo real: ventilador, teclado, cachorro e rua somem. Discord, Meet, Teams, OBS e Zoom recebem só você.
 
+**Sem programas de terceiros:** como o PipeWire no BigLinux, o filtro roda **direto no seu microfone**, dentro do próprio áudio do Windows (um APO). Os outros apps continuam usando o microfone de sempre. O VB-CABLE fica só como plano B, e o app avisa quando precisar dele.
+
 ## ✨ O que vem igual ao original
 
 | Recurso | Detalhe |
@@ -36,23 +38,34 @@ Fork de [`biglinux/biglinux-noise-reduction-pipewire`](https://github.com/biglin
 | 🧠 **Redução de ruído** | Desligada · *Filtro leve* (DeepFilterNet3) · *Alta qualidade* (DPDFNet) · DFN3 de baixa latência |
 | 🎚️ **Intensidade** | 0–100 %: quanto ruído remover |
 | 🗣️ **Detecção de voz** | Silencia o que sobra quando você não fala, com 5 níveis de sensibilidade |
-| 🔁 **Cancelamento de eco** | Automático / Sempre / Desligado (GTCRN-AEC); no automático, desliga sozinho com fones |
+| 🔁 **Cancelamento de eco** | Automático / Sempre / Desligado (GTCRN-AEC); no automático, desliga sozinho com fones. *No modo cabo virtual* |
 | 🎛️ **Som da voz** | Natural, Podcast ou Personalizado, com equalizador de 10 bandas (31 Hz–16 kHz) |
 | 🔧 **Avançado** | Passa-altas, gate, compressor, profundidade do portão de voz, pós-filtro, silêncio inicial, mudar a voz |
 | 🔊 **Áudio do sistema** | Filtra também as vozes do que você ouve |
 | 📈 **Medidores e "Ouvir de volta"** | Nível de entrada e saída; escute a sua voz filtrada 2 s depois |
 | 🌍 **30 idiomas** | As traduções do próprio BigLinux (português do Brasil incluído) |
 
+E o que é só do Windows:
+
+| Recurso | Detalhe |
+|---|---|
+| 🎯 **Direto no microfone** | Liga o filtro no microfone real com um clique; o app mostra se está ✔ funcionando |
+| 🔌 **Plano B: cabo virtual** | Se o driver do microfone não aceitar o filtro, o app oferece o VB-CABLE, com o link para baixar |
+| ℹ️ **Sobre** | Versão, desenvolvedor, links e informações do sistema com botão **Copiar**, para relatar problemas |
+
 As configurações são gravadas no mesmo `settings.json` do original, com as mesmas regras.
 
 ## ⬇️ Instalação
 
-1. Instale o **[VB-CABLE](https://vb-audio.com/Cable/)** (gratuito). Ele cria o "microfone virtual" por onde a sua voz filtrada sai.
-2. Baixe e rode **`FiltrarRuidos-x.y.z-setup.exe`** da [última versão](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/releases/latest).
-3. Abra **Filtrar ruídos** no menu Iniciar e escolha:
-   - **Microfone real:** o seu microfone;
-   - **O microfone filtrado vai para:** `CABLE Input`.
-4. No Discord, Meet, OBS etc., escolha **`CABLE Output`** como microfone.
+1. Baixe e rode **`FiltrarRuidos-x.y.z-setup.exe`** da [última versão](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/releases/latest).
+2. Abra **Filtrar ruídos** no menu Iniciar, escolha o seu microfone e clique em **🛡 Ligar no microfone**. O Windows pede permissão de administrador e o som do PC para por alguns segundos.
+3. Quando aparecer **✔ Funcionando**, pronto: no Discord, Meet, OBS etc., **continue escolhendo o seu microfone de sempre**.
+
+**Apareceu ✖ "O Windows não carregou o filtro"?** Alguns drivers de áudio não aceitam efeitos de outros programas. O próprio app oferece o plano B:
+
+1. Instale o **[VB-CABLE](https://vb-audio.com/Cable/)** (gratuito) e reinicie o PC.
+2. No app, escolha **Cabo virtual (VB-CABLE)** e, em "O microfone filtrado vai para", **`CABLE Input`**.
+3. Nos outros apps, escolha **`CABLE Output`** como microfone.
 
 Requisitos: Windows 10 ou 11, 64 bits. A IA roda na CPU, sem placa de vídeo.
 
@@ -60,17 +73,21 @@ Requisitos: Windows 10 ou 11, 64 bits. A IA roda na CPU, sem placa de vídeo.
 
 ## 🧩 Como funciona
 
-No Linux, o PipeWire roda uma *filter-chain* que o app do BigLinux monta. No Windows, este porte faz o papel do PipeWire e **roda exatamente a mesma cadeia**, gerada pelo mesmo código:
+No Linux, o PipeWire roda uma *filter-chain* que o app do BigLinux monta. No Windows, este porte faz o papel do PipeWire e **roda exatamente a mesma cadeia**, gerada pelo mesmo código, em um destes dois caminhos:
 
 ```mermaid
 flowchart LR
-    M[🎙️ Microfone<br/>WASAPI] --> R[Reamostragem<br/>48 kHz]
-    S[🔊 Alto-falantes<br/>loopback] -.referência.-> AEC
-    R --> AEC[Cancelador de eco<br/>GTCRN]
-    AEC --> G["Cadeia original do BigLinux<br/>(passa-altas → DFN3/DPDFNet → gate → compressor → EQ…)"]
-    G --> V[CABLE Input]
-    V --> A[💬 Discord / Meet / OBS<br/>“CABLE Output”]
+    subgraph APO["🎯 Direto no microfone (padrão)"]
+        M1[🎙️ Microfone] --> W["Áudio do Windows (audiodg)<br/>+ APO Filtrar ruídos"]
+        W --> A1[💬 Discord / Meet / OBS<br/>no próprio microfone]
+    end
+    subgraph CABO["🔌 Cabo virtual (plano B)"]
+        M2[🎙️ Microfone<br/>WASAPI] --> R[48 kHz] --> AEC[Eco GTCRN] --> G[Cadeia do BigLinux] --> V[CABLE Input]
+        V --> A2[💬 Apps em<br/>“CABLE Output”]
+    end
 ```
+
+O app grava as configurações também em `%ProgramData%\FiltrarRuidos`, onde o APO as lê na hora; o APO responde ali se está processando som, e é assim que o app mostra **✔ Funcionando**.
 
 **Regra do porte:** o código original fica como está; só é reescrito em Rust o que não existe no Windows.
 
@@ -80,6 +97,8 @@ flowchart LR
 | Motores DFN3, DFN3-LL, DPDFNet, limitador e eco | **Original** [`speech-enhancement-native`](https://github.com/biglinux/speech-enhancement-native) + 1 patch de 2 funções do sistema (`VirtualLock`, afinidade de CPU) |
 | Gate, compressor, amplificador e mudança de voz | **Original** em C, [SWH plugins](https://github.com/swh/ladspa), compilado para Windows |
 | Executor da *filter-chain* e filtros internos do PipeWire | **Novo em Rust** (`windows/crates/bl-chain`): fórmulas copiadas do PipeWire 1.6 |
+| Filtro direto no microfone (APO) | **Novo em Rust** (`windows/crates/bl-apo`): objeto COM que o áudio do Windows carrega |
+| Processador de fluxo, arquivos compartilhados, liga/desliga no registro | **Novo em Rust** (`windows/crates/bl-live`) |
 | Captura e saída de áudio, janela | **Novo em Rust** (`windows/crates/bl-app`): WASAPI (cpal) e egui |
 
 Detalhes em [Wiki → Arquitetura](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki/Arquitetura).
