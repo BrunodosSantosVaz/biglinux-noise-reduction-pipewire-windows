@@ -1,151 +1,122 @@
-# Filter noise — AI Noise Reduction for PipeWire
+<div align="center">
 
+# 🎙️ Filtrar ruídos para Windows
 
-<img width="851" height="828" alt="image" src="https://github.com/user-attachments/assets/73dcdd89-4e9c-4766-aadb-76608402c95e" />
+**A redução de ruído do microfone do [BigLinux](https://www.biglinux.com.br) (DeepFilterNet3 e DPDFNet), agora no Windows.**
 
+[![Windows](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/actions/workflows/windows.yml/badge.svg?branch=develop)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/actions/workflows/windows.yml)
+[![Release](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/actions/workflows/release.yml/badge.svg)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/actions/workflows/release.yml)
+[![Última versão](https://img.shields.io/github/v/release/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows?label=vers%C3%A3o)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/releases/latest)
+[![Licença: GPL-3.0](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-blue)](LICENSE)
+[![Gitflow 100% IA](https://img.shields.io/badge/gitflow-100%25%20IA-8A2BE2)](https://github.com/users/BrunodosSantosVaz/projects/35)
 
-GTK4/libadwaita configuration window plus a Plasma 6 system-tray
-applet, both backed by a single `$XDG_CONFIG_HOME/biglinux-microphone/settings.json` (default: `~/.config`)
-synchronized through file monitoring and bounded fallback polling. Concurrent
-writes use a stable lock and conflict-aware merging; saved intent is distinct
-from the observed audio graph.
+[⬇️ Baixar](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/releases/latest) ·
+[📖 Wiki](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki) ·
+[🗂️ Quadro](https://github.com/users/BrunodosSantosVaz/projects/35) ·
+[🐞 Reportar problema](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/issues/new)
 
-## Features
+</div>
 
-### AI noise reduction
-- **Three native 48 kHz models** from `speech-enhancement-native`:
-  DFN3 (default, the lightest), DFN3-LL and DPDFNet-2; the intensity slider
-  drives their attenuation limit
-- **Noise that still gets through** — the Silero voice gate inside each denoiser
-  plugin mutes the noise that leaks while nobody talks; the microphone delay
-  becomes 66 ms with any model (26 ms more for DFN3, 46 ms for DFN3-LL, 6 ms for
-  DPDFNet). On by default for the DFN3 models, off for DPDFNet
+---
 
-### Audio processing
-- **Equalizer** with ten bands and voice presets
-- **Noise gate** — silences the chain during silence
-- **Acoustic echo cancellation** — Automatic, Always or Never. Automatic mode
-  follows the active output and avoids cancellation for headphones. Each filter
-  runs in a module-loader client connected to the existing PipeWire daemon.
+Fork de [`biglinux/biglinux-noise-reduction-pipewire`](https://github.com/biglinux/biglinux-noise-reduction-pipewire), o **Filtrar ruídos** do BigLinux. A rede neural limpa a sua voz em tempo real: ventilador, teclado, cachorro e rua somem. Discord, Meet, Teams, OBS e Zoom recebem só você.
 
-### Voice enhancement
-- **Dual mono** — stereo duplication of the cleaned voice
-- **Radio voice** — broadcast-style compression
-- **Voice changer** — pitch slider with Deep / Lower / Natural / Higher / Chipmunk marks
+## ✨ O que vem igual ao original
 
-### System sound filter
-- Cleans every sound the system plays before it reaches the speakers,
-  with stereo preserved by default. Explicit mono mode trades channel
-  separation for lower processing cost on voice-centered material.
+| Recurso | Detalhe |
+|---|---|
+| 🧠 **Redução de ruído** | Desligada · *Filtro leve* (DeepFilterNet3) · *Alta qualidade* (DPDFNet) · DFN3 de baixa latência |
+| 🎚️ **Intensidade** | 0–100 %: quanto ruído remover |
+| 🗣️ **Detecção de voz** | Silencia o que sobra quando você não fala, com 5 níveis de sensibilidade |
+| 🔁 **Cancelamento de eco** | Automático / Sempre / Desligado (GTCRN-AEC); no automático, desliga sozinho com fones |
+| 🎛️ **Som da voz** | Natural, Podcast ou Personalizado, com equalizador de 10 bandas (31 Hz–16 kHz) |
+| 🔧 **Avançado** | Passa-altas, gate, compressor, profundidade do portão de voz, pós-filtro, silêncio inicial, mudar a voz |
+| 🔊 **Áudio do sistema** | Filtra também as vozes do que você ouve |
+| 📈 **Medidores e "Ouvir de volta"** | Nível de entrada e saída; escute a sua voz filtrada 2 s depois |
+| 🌍 **30 idiomas** | As traduções do próprio BigLinux (português do Brasil incluído) |
 
-### Visualization & monitoring
-- **Spectrum analyzer** — 30 visual bands, bounded updates and an accessible level reading
-- **Headphone monitor** — hear the processed signal with adjustable delay
-- **Live parameter updates** — param-only changes are pushed via
-  `pw-cli`; topology changes reload only the affected chain
+As configurações são gravadas no mesmo `settings.json` do original, com as mesmas regras.
 
-### User experience
-- **Smart-filter routing** — `filter.smart = true`, no virtual device juggling
-- **Plasma 6 applet** — toggle both filters from the system tray with
-  bidirectional sync against the GTK window
-- **Persistent settings** — `serde`-backed JSON, atomic writes
+## ⬇️ Instalação
 
-## Requirements
+1. Instale o **[VB-CABLE](https://vb-audio.com/Cable/)** (gratuito). Ele cria o "microfone virtual" por onde a sua voz filtrada sai.
+2. Baixe e rode **`FiltrarRuidos-x.y.z-setup.exe`** da [última versão](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/releases/latest).
+3. Abra **Filtrar ruídos** no menu Iniciar e escolha:
+   - **Microfone real:** o seu microfone;
+   - **O microfone filtrado vai para:** `CABLE Input`.
+4. No Discord, Meet, OBS etc., escolha **`CABLE Output`** como microfone.
 
-### Runtime
-- Linux with PipeWire **>= 1.4**, WirePlumber **>= 0.5**, and systemd user services
-- `jemalloc-gtk-fixed` for the default native GUI build
-- GTK4 **>= 4.22** and libadwaita **>= 1.9**
-- `deepfilternet3-native` and `dpdfnet-native` (the three denoisers)
-- `gtcrn-aec-native` (echo cancellation)
-- `swh-plugins` (gate, compressor, pitch shifter)
+Requisitos: Windows 10 ou 11, 64 bits. A IA roda na CPU, sem placa de vídeo.
 
-### Build (from source)
-- Rust **>= 1.98.1** (`rustup` recommended)
-- `pkg-config`, `clang`, `pipewire-devel`, `gtk4-devel`, `libadwaita-devel`
+> 📖 Passo a passo com imagens, dicas por aplicativo e solução de problemas: [Wiki → Instalação](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki/Instalação).
 
-## Build & Run
+## 🧩 Como funciona
 
-```bash
-cargo build --release        # builds all four binaries into target/release/
+No Linux, o PipeWire roda uma *filter-chain* que o app do BigLinux monta. No Windows, este porte faz o papel do PipeWire e **roda exatamente a mesma cadeia**, gerada pelo mesmo código:
+
+```mermaid
+flowchart LR
+    M[🎙️ Microfone<br/>WASAPI] --> R[Reamostragem<br/>48 kHz]
+    S[🔊 Alto-falantes<br/>loopback] -.referência.-> AEC
+    R --> AEC[Cancelador de eco<br/>GTCRN]
+    AEC --> G["Cadeia original do BigLinux<br/>(passa-altas → DFN3/DPDFNet → gate → compressor → EQ…)"]
+    G --> V[CABLE Input]
+    V --> A[💬 Discord / Meet / OBS<br/>“CABLE Output”]
 ```
 
-Resulting binaries:
+**Regra do porte:** o código original fica como está; só é reescrito em Rust o que não existe no Windows.
 
-| Binary | Role |
+| Parte | Origem |
 |---|---|
-| `biglinux-microphone`          | GTK4/libadwaita configuration window (`src/bin/gui.rs`) |
-| `biglinux-microphone-cli`      | Headless control + diagnostics (`src/bin/cli.rs`) |
-| `biglinux-microphone-pwloader` | PipeWire module loader / RT host (`src/bin/pwloader.rs`) |
-| `biglinux-microphone-probe` | PipeWire diagnostics probe (`src/bin/probe.rs`) |
+| Configurações, regras e montagem da cadeia (`src/`) | **Original do BigLinux**, sem mudança. Só 2 trechos `#[cfg(windows)]` para gravar arquivos |
+| Motores DFN3, DFN3-LL, DPDFNet, limitador e eco | **Original** [`speech-enhancement-native`](https://github.com/biglinux/speech-enhancement-native) + 1 patch de 2 funções do sistema (`VirtualLock`, afinidade de CPU) |
+| Gate, compressor, amplificador e mudança de voz | **Original** em C, [SWH plugins](https://github.com/swh/ladspa), compilado para Windows |
+| Executor da *filter-chain* e filtros internos do PipeWire | **Novo em Rust** (`windows/crates/bl-chain`): fórmulas copiadas do PipeWire 1.6 |
+| Captura e saída de áudio, janela | **Novo em Rust** (`windows/crates/bl-app`): WASAPI (cpal) e egui |
+
+Detalhes em [Wiki → Arquitetura](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki/Arquitetura).
+
+## 🛠️ Compilar
+
+Compila a partir do Linux (cross-compile com MinGW), como o CI faz:
 
 ```bash
-cargo run --release --bin biglinux-microphone          # launch the GUI
-cargo run --release --bin biglinux-microphone-cli doctor   # environment diagnostics
+git clone --recursive https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows.git
+cd biglinux-noise-reduction-pipewire-windows/windows
+rustup target add x86_64-pc-windows-gnu      # Rust 1.98.1 (rust-toolchain.toml)
+# Arch/Manjaro: mingw-w64-gcc perl-xml-parser nsis · Debian/Ubuntu: gcc-mingw-w64-x86-64 libxml-parser-perl nsis
+./tools/build-windows.sh       # motores + plugins → dist/ladspa, dist/models
+./tools/package-windows.sh     # app + instalador → dist/FiltrarRuidos-<versão>-setup.exe
 ```
 
-Packaging (Arch/BigLinux): `pkgbuild/PKGBUILD` builds with
-`--locked`, compiles `po/*.po` into `build-locale/`, and installs the
-systemd user units, plasmoid, and PipeWire/WirePlumber drop-ins.
+Testes, inclusive no Wine: [Wiki → Compilar e testar](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki/Compilar-e-testar).
 
-The main user service runs `biglinux-microphone-cli watch`, which applies saved
-settings and follows PipeWire changes. Package hooks enable units without editing
-user homes or files owned by WirePlumber.
+## 🔄 Processo: gitflow 100% IA
 
-The experimental Flatpak recipe under `packaging/flatpak/` builds with
-`--no-default-features` to use the SDK allocator. It requires a compatible GNOME
-SDK and separate host audio integration; it is not an installed-unit validation.
+Inspirado no [Big Bang](https://github.com/BrunodosSantosVaz/big-bang), **sem travas manuais**: a IA planeja, codifica, abre o PR e mescla quando o CI fica verde.
 
-## Choosing settings
+```mermaid
+flowchart LR
+    F[feature/*] -->|PR + CI verde| D[develop]
+    D --> RL[release/x.y.z] -->|PR + CI verde| MA[main]
+    MA -->|Actions| T[tag vX.Y.Z + Release<br/>com instalador]
+    MA -.back-merge automático.-> D
+    H[hotfix/*] -->|PR + CI verde| MA
+```
 
-Start with the simple view and the recommended DFN3 model. Advanced controls are optional;
-master bypass preserves individual preferences. Buffer previews are reversible,
-and expert affinity/memory policies are opt-in. See the
-[Portuguese quick guide](docs/guia-rapido.pt_BR.md) for practical choices.
+- Cada branch e PR compila os motores, o app e o instalador, e roda **todos os testes num Windows de verdade** (GitHub Actions `windows-latest`), inclusive instalar e desinstalar em modo silencioso.
+- Merge em `main` publica a Release com o instalador e o `SHA256SUMS.txt`.
+- O andamento fica no [quadro do Projeto](https://github.com/users/BrunodosSantosVaz/projects/35): Backlog → Todo → Coding → In Review → Done → Released.
 
-For Nix/NixOS, see [packaging/nix](packaging/nix/README.md). The experimental
-Flatpak recipe is not a complete host integration: sandbox permissions do not
-make host binaries/plugins appear at the sandbox's `/usr` paths. Do not treat
-manifest parsing as a working audio test or add unrestricted host execution as
-a shortcut. Native distribution packages remain the primary supported route.
+Regras completas: [Wiki → Processo](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki/Processo).
 
-## Source ownership
+## 🙏 Créditos e licença
 
-This repository builds without another local checkout. `vendor/big-rust-components`
-contains the six runtime support crates and their test harness from commit
-`47da8738fc9ca0ba1fb7820e417582883f81d16e`; their MIT license is retained there.
-They are maintained with this application. The application remains GPL-3.0-or-later;
-`LICENSE-MIT` covers the ported MIT model contracts.
+- **[BigLinux](https://www.biglinux.com.br)** e colaboradores: o Filtrar ruídos original, os motores nativos e as traduções.
+- **DeepFilterNet** (Hendrik Schröter et al.), **DPDFNet**, **GTCRN/LocalVQE**: os modelos.
+- **[SWH plugins](https://github.com/swh/ladspa)** (Steve Harris): gate, compressor e pitch.
+- **PipeWire**: as fórmulas dos filtros internos.
 
-## Contributing
+Licença **GPL-3.0-or-later**, a mesma do original ([LICENSE](LICENSE)). Os motores nativos são MIT/Apache-2.0 e os SWH plugins GPL-2.0-or-later.
 
-- Run the quality gate before sending a change: `./scripts/quality-check.sh`
-  (`--ci` requires every portable tool; `--fix` formats Rust). Run
-  `scripts/test-ui.sh` separately for an isolated graphical session.
-- Source language is English. Translatable UI strings flow through
-  gettext: `po/` is the only translation source of truth. Refresh the
-  catalog with `tools/update-translations.sh` after touching user-facing text.
-- Runtime ownership and validation boundaries are documented in
-  [ARCHITECTURE.md](ARCHITECTURE.md).
-
-## Architecture
-
-`src/` is split by concern (each module carries a top-level doc-comment):
-
-| Module | Responsibility |
-|---|---|
-| `config/`   | Settings model + atomic JSON persistence (`$XDG_CONFIG_HOME/biglinux-microphone/settings.json` (default: `~/.config`)) |
-| `pipeline/` | Filter-chain module-argument generation and conservative migration |
-| `services/` | PipeWire / subprocess integration (`pw-cli`, `wpctl`), live param updates, audio monitor |
-| `ui/`       | GTK4/libadwaita views, widgets, and gettext i18n |
-| `bin/`      | The four entrypoints (`gui`, `cli`, `pwloader`, `probe`) |
-
-## License for our configuration interface
-
-GNU General Public License v3.0 - see [LICENSE](LICENSE) for details.
-
-## Acknowledgments
-
-- [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) - Full-band neural denoiser (DFN3 backend)
-- [PipeWire](https://pipewire.org/) - Modern audio server
-- [GTK4](https://gtk.org/) / [Libadwaita](https://gnome.pages.gitlab.gnome.org/libadwaita/) - UI framework
+Este é um porte **não oficial**: problemas do Windows vão para as [issues deste repositório](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/issues), não para o BigLinux.
