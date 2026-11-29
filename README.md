@@ -9,13 +9,19 @@
 [![Windows](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/actions/workflows/windows.yml/badge.svg?branch=develop)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/actions/workflows/windows.yml)
 [![Release](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/actions/workflows/release.yml/badge.svg)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/actions/workflows/release.yml)
 [![Última versão](https://img.shields.io/github/v/release/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows?label=vers%C3%A3o)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/releases/latest)
+[![Rust](https://img.shields.io/badge/Rust-1.98-CE422B?logo=rust&logoColor=white)](windows/rust-toolchain.toml)
+[![C](https://img.shields.io/badge/C-SWH%20plugins-A8B9CC?logo=c&logoColor=white)](https://github.com/swh/ladspa)
+[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki/Instala%C3%A7%C3%A3o)
 [![Licença: GPL-3.0](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-blue)](LICENSE)
 [![Gitflow 100% IA](https://img.shields.io/badge/gitflow-100%25%20IA-8A2BE2)](https://github.com/users/BrunodosSantosVaz/projects/35)
 
-[⬇️ Baixar](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/releases/latest) ·
-[📖 Wiki](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki) ·
-[🗂️ Quadro](https://github.com/users/BrunodosSantosVaz/projects/35) ·
-[🐞 Reportar problema](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/issues/new)
+<br>
+
+[![Baixar instalador](https://img.shields.io/github/v/release/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows?style=for-the-badge&logo=windows&logoColor=white&label=Baixar%20instalador&color=2ea44f)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/releases/latest)
+[![Como instalar](https://img.shields.io/badge/Como%20instalar-0078D4?style=for-the-badge&logo=bookstack&logoColor=white)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki/Instala%C3%A7%C3%A3o)
+[![Wiki](https://img.shields.io/badge/Wiki-6E40C9?style=for-the-badge&logo=github&logoColor=white)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki)
+[![Discussions](https://img.shields.io/badge/Discussions-FF6B00?style=for-the-badge&logo=github&logoColor=white)](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/discussions)
+[![Quadro Kanban](https://img.shields.io/badge/Quadro%20Kanban-24292F?style=for-the-badge&logo=githubprojects&logoColor=white)](https://github.com/users/BrunodosSantosVaz/projects/35)
 
 </div>
 
@@ -112,6 +118,15 @@ flowchart LR
 
 Regras completas: [Wiki → Processo](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/wiki/Processo).
 
+## 🤝 Contribuir
+
+Projeto open source: issues, ideias e PRs são bem-vindos.
+
+- 🐞 **Bug no Windows:** abra uma [issue](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/issues/new).
+- 💬 **Dúvida ou ideia:** use as [Discussions](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/discussions).
+- 🔧 **Código:** leia as regras em **[CONTRIBUTING.md](CONTRIBUTING.md)**. Resumo: o código original do BigLinux não muda, o PR vai de `feature/*` para `develop` com commits no padrão Conventional Commits, e o CI precisa ficar verde num Windows real.
+- 🤖 **Vai usar IA?** O [AGENTS.md](AGENTS.md) (e o [CLAUDE.md](CLAUDE.md)) tem todo o contexto: de onde o projeto veio, a arquitetura, o processo e onde paramos.
+
 ## 🙏 Créditos e licença
 
 - **[BigLinux](https://www.biglinux.com.br)** e colaboradores: o Filtrar ruídos original, os motores nativos e as traduções.
@@ -122,3 +137,15 @@ Regras completas: [Wiki → Processo](https://github.com/BrunodosSantosVaz/bigli
 Licença **GPL-3.0-or-later**, a mesma do original ([LICENSE](LICENSE)). Os motores nativos são MIT/Apache-2.0 e os SWH plugins GPL-2.0-or-later.
 
 Este é um porte **não oficial**: problemas do Windows vão para as [issues deste repositório](https://github.com/BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows/issues), não para o BigLinux.
+
+## ⭐ Star History
+
+<a href="https://star-history.com/#BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows&type=Date" />
+    <img alt="Star History" src="https://api.star-history.com/svg?repos=BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows&type=Date" />
+  </picture>
+</a>
+
+O ruído sumiu? Deixe uma ⭐ no repositório.
