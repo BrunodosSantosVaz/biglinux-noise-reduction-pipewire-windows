@@ -1,0 +1,112 @@
+From d1781a0a1a646c18ab8789d44397e59ce4d0ebe0 Mon Sep 17 00:00:00 2001
+From: Bruno dos Santos Vaz
+ <134824114+BrunodosSantosVaz@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 02:19:04 -0300
+Subject: [PATCH] feat(windows): build the engines for Windows
+
+Two platform calls had no Windows counterpart, and nothing else stops the
+workspace (DPDFNet, DFN3, DFN3-LL, limiter, GTCRN-AEC) from building for
+x86_64-pc-windows-gnu:
+
+- ops: mlock_slice pins the weights with VirtualLock on Windows; libc is
+  a Unix-only dependency now. Same best-effort contract.
+- dpdfnet offline: CPU affinity uses SetThreadAffinityMask, and the allowed
+  CPUs are every logical CPU the process sees.
+
+Linux builds exactly the code it built before (cfg(unix) branches).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ dpdfnet/src/offline.rs | 27 +++++++++++++++++++++++++++
+ ops/Cargo.toml         |  2 +-
+ ops/src/lib.rs         | 12 ++++++++++++
+ 3 files changed, 40 insertions(+), 1 deletion(-)
+
+diff --git a/dpdfnet/src/offline.rs b/dpdfnet/src/offline.rs
+index a49bae3..9ddc426 100644
+--- a/dpdfnet/src/offline.rs
++++ b/dpdfnet/src/offline.rs
+@@ -208,6 +208,7 @@ fn stage_cpus() -> (Vec<usize>, usize) {
+ }
+ 
+ /// CPUs this process may run on.
++#[cfg(unix)]
+ fn allowed_cpus() -> Vec<usize> {
+     // SAFETY: cpu_set_t is a plain bit array, all zeroes is the empty set, the
+     // kernel writes at most the size passed, and every index is below CPU_SETSIZE.
+@@ -222,7 +223,33 @@ fn allowed_cpus() -> Vec<usize> {
+     }
+ }
+ 
++/// Windows port: every logical CPU the process sees (no affinity query needed;
++/// an empty list keeps the callers' own fallback).
++#[cfg(windows)]
++fn allowed_cpus() -> Vec<usize> {
++    std::thread::available_parallelism().map_or(Vec::new(), |n| (0..n.get()).collect())
++}
++
++/// Windows port: SetThreadAffinityMask is the equivalent of sched_setaffinity.
++/// Same best-effort contract: on failure the thread stays where it was.
++#[cfg(windows)]
++fn pin(cpu: usize) {
++    if cpu >= usize::BITS as usize {
++        return;
++    }
++    #[link(name = "kernel32")]
++    unsafe extern "system" {
++        fn GetCurrentThread() -> *mut core::ffi::c_void;
++        fn SetThreadAffinityMask(thread: *mut core::ffi::c_void, mask: usize) -> usize;
++    }
++    // SAFETY: the pseudo-handle of the calling thread is always valid.
++    unsafe {
++        SetThreadAffinityMask(GetCurrentThread(), 1usize << cpu);
++    }
++}
++
+ /// Keeps the calling thread on one CPU; on failure it stays where it was.
++#[cfg(unix)]
+ fn pin(cpu: usize) {
+     // SAFETY: as in `allowed_cpus`; `cpu` came from the allowed set.
+     unsafe {
+diff --git a/ops/Cargo.toml b/ops/Cargo.toml
+index c3a19be..1d72054 100644
+--- a/ops/Cargo.toml
++++ b/ops/Cargo.toml
+@@ -7,7 +7,7 @@ license.workspace = true
+ description = "int8/SIMD kernels and resamplers shared by every engine"
+ publish.workspace = true
+ 
+-[dependencies]
++[target.'cfg(unix)'.dependencies]
+ libc = "0.2"
+ 
+ [features]
+diff --git a/ops/src/lib.rs b/ops/src/lib.rs
+index 9718088..0a9b8f6 100644
+--- a/ops/src/lib.rs
++++ b/ops/src/lib.rs
+@@ -128,9 +128,21 @@ pub fn mlock_slice<T>(s: &[T]) {
+     }
+     // SAFETY: the pointer/length describe exactly this slice's allocation; mlock
+     // only pins those pages in the page table and never dereferences the pointer.
++    #[cfg(unix)]
+     unsafe {
+         libc::mlock(s.as_ptr().cast(), std::mem::size_of_val(s));
+     }
++    // Windows port: VirtualLock is the equivalent of mlock. Same best-effort
++    // contract: a failure (working-set quota too small) is ignored.
++    #[cfg(windows)]
++    // SAFETY: as above; VirtualLock only pins the pages of this range.
++    unsafe {
++        #[link(name = "kernel32")]
++        unsafe extern "system" {
++            fn VirtualLock(addr: *const core::ffi::c_void, size: usize) -> i32;
++        }
++        VirtualLock(s.as_ptr().cast(), std::mem::size_of_val(s));
++    }
+ }
+ 
+ /// Attenuation-limit control (dB) to the engine's noisy-mix fraction, so every
+-- 
+2.56.1
+

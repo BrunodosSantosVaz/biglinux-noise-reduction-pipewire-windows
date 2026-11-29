@@ -1,0 +1,14 @@
+[package]
+name = "bl-chain"
+description = "Runs the filter graphs the original BigLinux code builds: the part of PipeWire's filter-chain the Windows port needs, in Rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+libloading = "0.8"
+
+[dev-dependencies]
+bl-core = { path = "../bl-core" }

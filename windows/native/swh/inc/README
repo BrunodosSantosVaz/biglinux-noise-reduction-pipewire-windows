@@ -1,0 +1,1 @@
+configure-style config.h lives one level up; util/pitchscale.c includes "../config.h" and this dir makes that resolve here.
