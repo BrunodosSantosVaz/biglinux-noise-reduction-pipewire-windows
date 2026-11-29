@@ -6,7 +6,7 @@ Este arquivo é para **qualquer IA** (Claude Code, Copilot, Codex, Cursor, Gemin
 
 **Filtrar ruídos para Windows**: porte não oficial do [Filtrar ruídos](https://github.com/biglinux/biglinux-noise-reduction-pipewire) do BigLinux, o app de redução de ruído do microfone do BigLinux (`biglinux-noise-reduction-pipewire`). Ele usa DeepFilterNet3, DPDFNet e cancelamento de eco GTCRN.
 
-- **Para que serve:** limpar a voz do microfone em tempo real no Windows. A voz filtrada vai para um cabo de áudio virtual (VB-CABLE); Discord, Meet, OBS etc. usam `CABLE Output` como microfone.
+- **Para que serve:** limpar a voz do microfone em tempo real no Windows. O caminho padrão é um **APO** (Audio Processing Object): o próprio áudio do Windows roda o filtro no microfone real, e Discord, Meet, OBS etc. continuam usando o microfone de sempre, como no BigLinux com o PipeWire. O plano B, que o app oferece quando o driver não aceita o APO, é um cabo virtual (VB-CABLE): o app filtra e toca em `CABLE Input`, e os apps usam `CABLE Output`.
 - **De onde veio:** fork de `biglinux/biglinux-noise-reduction-pipewire`, a partir do commit `36352f3` (2026-11-01, "Merge dev-talesam into main"). O remoto `upstream` aponta para o original.
 - **Dono:** Bruno dos Santos Vaz (`BrunodosSantosVaz`). Repositório público: `BrunodosSantosVaz/biglinux-noise-reduction-pipewire-windows`.
 - **Licença:** GPL-3.0-or-later, a mesma do original. Os motores nativos são MIT/Apache-2.0 e os SWH plugins GPL-2.0-or-later.
@@ -32,8 +32,12 @@ windows/
     bl-core/                 ← inclui src/ original via #[path] (nada copiado)
     bl-chain/                ← executor Rust da filter-chain do PipeWire + filtros internos (fórmulas do PipeWire 1.6) + carregador LADSPA
     bl-aec/                  ← cancelador de eco GTCRN-AEC
+    bl-live/                 ← compartilhado app↔APO: regra da cadeia (mic_spec), Processor (48 kHz ↔ qualquer taxa/canais),
+                               arquivos em %ProgramData%\FiltrarRuidos (settings.json, status-<endpoint>.json),
+                               fx.rs = liga/desliga o APO no registro do endpoint (com backup), reg.rs = registro Win32
+    bl-apo/                  ← a DLL do APO (filtrar_ruidos_apo.dll): COM à mão (com agregação), runtime.rs = grafo na thread de áudio
     fftw-shim/               ← substitui a FFTW para o pitch_scale do SWH
-    bl-app/                  ← app: WASAPI (cpal), reamostragem (rubato), janela (egui) → filtrar-ruidos.exe
+    bl-app/                  ← app: WASAPI (cpal), janela (egui), apo.rs (estado do APO + passos de administrador), sysinfo.rs → filtrar-ruidos.exe
   native/swh/                ← config.h para compilar os SWH no Windows
   patches/                   ← patches aplicados aos submódulos
   tools/
@@ -47,7 +51,18 @@ windows/
 docs/icon.svg                ← ícone original do app
 ```
 
-**Fluxo do áudio:** microfone (WASAPI) → reamostragem 48 kHz → AEC (referência = loopback dos alto-falantes) → **mesma cadeia do original** (`build_mic_conf`), executada por `bl-chain` em blocos de 480 amostras → `CABLE Input`.
+**Fluxo do áudio, modo APO (padrão):** o `audiodg.exe` carrega `filtrar_ruidos_apo.dll` como efeito de fluxo (SFX) do microfone → `Processor` (mono, reamostragem para 48 kHz se preciso, atraso fixo de 25 ms) → **mesma cadeia do original** (`mic_spec`) → de volta ao microfone. Sem AEC (o APO não ouve os alto-falantes). O app abre o microfone só para os medidores e o "Ouvir de volta".
+
+**Fluxo do áudio, modo cabo virtual:** microfone (WASAPI) → reamostragem 48 kHz → AEC (referência = loopback dos alto-falantes) → **mesma cadeia do original** (`build_mic_conf`), executada por `bl-chain` em blocos de 480 amostras → `CABLE Input`.
+
+### O APO em detalhe
+
+- **CLSID** `{5D482C31-FCDD-426F-80AD-2496ABD91BE3}` (igual em `bl_live::fx::CLSID` e `bl_apo::com`, há teste). Registro: `DllRegisterServer` grava `HKLM\SOFTWARE\Classes\CLSID\{clsid}` e `...\AudioEngine\AudioProcessingObjects\{clsid}`. O instalador chama `filtrar-ruidos.exe --apo-register`.
+- **Ligar no microfone:** `HKLM\...\MMDevices\Audio\Capture\{endpoint}\FxProperties` recebe o SFX `{d04e05a6-…},5` = nosso CLSID, a lista composta `…,13` = [efeitos do driver…, nosso] e os modos `{d3993a3f-…},5` com DEFAULT; "Desativar aprimoramentos" (`{1da5d803-…},5` em `Properties`) volta para 0. Os administradores não têm escrita nessas chaves: `reg::Key::create` usa `REG_OPTION_BACKUP_RESTORE` com SeRestorePrivilege, sem mexer na ACL. O backup fica em `%ProgramData%\FiltrarRuidos\backup-{endpoint}.json`, e desligar restaura exatamente o que havia.
+- **Passos de administrador:** o app roda a si mesmo elevado (`runas`) com `--apo-enable <id>`, `--apo-disable <id>`, `--apo-restart-audio`, `--apo-disable-all` (desinstalador), `--apo-register` e `--apo-unregister`. Erros vão para `%ProgramData%\FiltrarRuidos\last-error.txt`.
+- **Configurações e status:** o app grava `settings.json` (as `apo_settings`) em ProgramData; o watcher do APO relê a cada 250 ms e troca controles ou o grafo sem travar a thread de áudio (rtrb + "lixeira" liberada fora dela). O APO grava `status-<endpoint>.json` a cada 500 ms; o app mostra **✔ Funcionando** quando `last_audio_ms` tem menos de 3 s.
+- **Segurança da thread de áudio:** `catch_unwind` em volta de tudo; se algo entrar em pânico, o APO passa o microfone sem filtrar (nunca derruba o áudio do Windows). Nenhuma alocação ou liberação de grafo na thread de áudio.
+- **Limitações conhecidas:** sem cancelamento de eco no modo APO; apps que abrem o microfone em modo *raw* pulam os efeitos; alguns drivers não aceitam SFX de terceiros. Por isso o app oferece o VB-CABLE quando não vê o status.
 
 **Recursos em tempo de execução** (o app procura ao lado do `.exe`, e as variáveis sobrescrevem):
 
@@ -71,7 +86,7 @@ cd windows
 cargo test --workspace          # testes no Linux (precisa libasound2-dev, libglib2.0-dev)
 ```
 
-Os testes de verdade rodam **num Windows real** no CI (`windows.yml`, job `Test (Windows)`): 17 testes, com DFN3, DFN3-LL, DPDFNet e eco, mais instalação e desinstalação silenciosas do instalador. **O Wine não basta:** ele escondeu a falta dos pesos do DPDFNet porque enxergava o `/usr/share` do Linux.
+Os testes de verdade rodam **num Windows real** no CI (`windows.yml`, job `Test (Windows)`): os grafos com DFN3, DFN3-LL, DPDFNet e eco; o APO carregado como o Windows carrega (`bl-apo/tests/apo_com.rs`: agregação COM, formatos, LockForProcess, APOProcess a 44,1 kHz e 48 kHz, configuração ao vivo e status); o liga/desliga no registro (HKCU nos testes, e o HKLM real com privilégio depois da instalação); e a instalação e desinstalação silenciosas. O runner não tem microfone: **que o Windows carregue o APO num microfone de verdade só se confirma num PC real.** **O Wine não basta:** ele escondeu a falta dos pesos do DPDFNet porque enxergava o `/usr/share` do Linux.
 
 Armadilhas conhecidas:
 
@@ -97,10 +112,11 @@ Inspirado no [Big Bang](https://github.com/BrunodosSantosVaz/big-bang), **sem tr
 ## 6. Onde paramos (atualize ao terminar cada entrega)
 
 - **v0.1.0 publicada** (2026-11-29): instalador NSIS na Release. CI verde num Windows real.
+- **v0.2.0** (épico #8): APO direto no microfone (padrão), VB-CABLE como plano B oferecido pelo app, cartão de status (verde, amarelo ou vermelho) e tela **Sobre** (desenvolvedor, links, informações do sistema com Copiar).
 - Repositório limpo: só o que o Windows usa ficou no fork (528 arquivos Linux-only removidos).
 - Wiki com 8 páginas, quadro em Kanban, Discussions ativado.
-- **Pendente (só o dono pode fazer):** teste de uso real num PC Windows com VB-CABLE (épico #1, em *In Review*).
-- **Ideias de próximo passo, sem pedido do dono:** ícone `.ico` no app e no instalador (`windows/installer/icon.ico`; o `build.rs` já o usa se existir); deixar de depender do VB-CABLE com um APO (Audio Processing Object) aplicado ao microfone real ou um driver próprio assinado.
+- **Pendente (só o dono pode fazer):** testar num PC Windows de verdade: (1) "Ligar no microfone" mostra ✔ Funcionando e o Discord recebe a voz limpa; (2) se mostrar ✖, o plano B com VB-CABLE.
+- **Ideias de próximo passo, sem pedido do dono:** ícone `.ico` no app e no instalador (`windows/installer/icon.ico`; o `build.rs` já o usa se existir); cancelamento de eco no modo APO (o Windows 11 oferece referência de loopback a APOs de AEC); assinatura de código do instalador e da DLL.
 
 ## 7. Trazer novidades do original
 
