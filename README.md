@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🎙️ Filtrar ruídos para Windows
+<img src="docs/icon.svg" alt="Filtrar ruídos" width="128" height="128">
+
+# Filtrar ruídos para Windows
 
 **A redução de ruído do microfone do [BigLinux](https://www.biglinux.com.br) (DeepFilterNet3 e DPDFNet), agora no Windows.**
 
