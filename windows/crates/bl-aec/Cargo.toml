@@ -1,0 +1,12 @@
+[package]
+name = "bl-aec"
+description = "BigLinux GTCRN-AEC echo cancellation outside PipeWire: the original split-band engine, fed the way module-echo-cancel feeds it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[dependencies]
+gtcrn-aec = { path = "../../vendor/speech-enhancement-native/gtcrn-aec/gtcrn-aec" }
+ops = { path = "../../vendor/speech-enhancement-native/ops" }

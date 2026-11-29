@@ -181,6 +181,7 @@ impl AppSettings {
     }
 }
 
+#[cfg(unix)]
 pub(crate) fn atomic_write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use gio::prelude::*;
     let parent = path
@@ -199,6 +200,28 @@ pub(crate) fn atomic_write_private(path: &Path, bytes: &[u8]) -> io::Result<()> 
         .map_err(io::Error::other)?;
     std::fs::File::open(path)?.sync_all()?;
     std::fs::File::open(parent)?.sync_all()
+}
+
+/// Windows port: write a sibling temp file and rename it over the target
+/// (`std::fs::rename` replaces atomically on NTFS). The per-user profile
+/// directory already restricts access, which `PRIVATE` gives on Unix.
+#[cfg(windows)]
+pub(crate) fn atomic_write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write as _;
+    let parent = path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = parent.join(tmp_name);
+    {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+    }
+    std::fs::rename(&tmp, path)
 }
 
 #[cfg(test)]

@@ -1,0 +1,54 @@
+name: Release
+
+# Git flow, 100% automated: every merge into main builds and tests the port on
+# Windows (windows.yml), publishes tag v<windows/VERSION> with the installer
+# and merges main back into develop. No human gate.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  release:
+    name: Publish
+    needs: windows
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.windows.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-dist
+          path: dist
+      - name: Tag and GitHub release
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::$TAG already published; bump windows/VERSION to release again"
+            exit 0
+          fi
+          cd dist && sha256sum FiltrarRuidos-*-setup.exe > SHA256SUMS.txt && cd ..
+          gh release create "$TAG" dist/FiltrarRuidos-*-setup.exe dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Filtrar ruídos $VERSION" --generate-notes --latest
+      - name: Back-merge main into develop
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git fetch origin develop
+          git checkout -B develop origin/develop
+          git merge --no-ff --no-edit origin/main -m "chore: back-merge main into develop after v$VERSION"
+          git push origin develop

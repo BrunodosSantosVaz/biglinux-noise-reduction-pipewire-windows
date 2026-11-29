@@ -1,0 +1,128 @@
+name: Windows
+
+# Builds the Windows port from the original sources (cross-compiled on Linux,
+# as tools/build-windows.sh does locally), packs the installer and runs every
+# test on a real Windows machine. release.yml reuses it on main.
+on:
+  push:
+    branches: [develop, "feature/**", "release/**", "hotfix/**", "bugfix/**"]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.build.outputs.version }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: x86_64-pc-windows-gnu
+
+jobs:
+  build:
+    name: Build (Linux → Windows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Version
+        id: version
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libxml-parser-perl nsis
+          rustup show active-toolchain
+          rustup target add "$TARGET"
+          (cd vendor/speech-enhancement-native && rustup show active-toolchain && rustup target add "$TARGET")
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            windows/target
+            windows/vendor/speech-enhancement-native/target
+          key: win-${{ hashFiles('windows/Cargo.lock', 'windows/patches/**', '.gitmodules') }}
+          restore-keys: win-
+      - name: Plugins (BigLinux Rust + SWH C) and echo model
+        run: ./tools/build-windows.sh
+      - name: App and installer
+        run: ./tools/package-windows.sh
+      - name: Linux tests (same graphs, system-independent parts)
+        env:
+          AEC_GTCRN_GGUF: ${{ github.workspace }}/windows/vendor/speech-enhancement-native/gtcrn-aec/model/localvqe-pi-aec-v1-49k-f32.gguf
+        run: |
+          sudo apt-get install -y -qq libasound2-dev pkg-config
+          cargo test --release -p bl-aec -p fftw-shim -p bl-app
+      - name: Windows test binaries
+        run: |
+          mkdir -p dist-tests
+          cargo test --release --target "$TARGET" -p bl-chain -p bl-aec -p fftw-shim -p bl-app --no-run --message-format=json \
+            | jq -r 'select(.profile.test == true) | .executable | select(. != null)' \
+            | while read -r exe; do cp "$exe" dist-tests/; done
+          cp vendor/speech-enhancement-native/testdata/*.pcm dist-tests/
+          ls dist-tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: windows/dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-tests
+          path: windows/dist-tests
+          if-no-files-found: error
+
+  test:
+    name: Test (Windows)
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-dist
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-tests
+          path: tests
+      - name: Run the tests on Windows
+        shell: pwsh
+        run: |
+          $env:BL_LADSPA_DIR = "$PWD\dist\ladspa"
+          $env:BL_TESTDATA = "$PWD\tests"
+          $env:AEC_GTCRN_GGUF = "$PWD\dist\models\localvqe-pi-aec-v1-49k-f32.gguf"
+          $failed = 0
+          Get-ChildItem tests\*.exe | ForEach-Object {
+            Write-Host "== $($_.Name)"
+            & $_.FullName --test-threads=1
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          if ($failed -ne 0) { throw "$failed test binaries failed" }
+      - name: Silent install and uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\FiltrarRuidos-*-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $dir = "$env:ProgramFiles\Filtrar ruidos"
+          foreach ($f in 'filtrar-ruidos.exe', 'ladspa\dfn3_ladspa.dll', 'ladspa\dpdfnet_native.dll', 'models\localvqe-pi-aec-v1-49k-f32.gguf') {
+            if (-not (Test-Path "$dir\$f")) { throw "missing after install: $f" }
+          }
+          Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path "$dir\filtrar-ruidos.exe") { throw "uninstall left the app behind" }

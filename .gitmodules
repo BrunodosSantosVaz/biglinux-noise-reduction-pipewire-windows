@@ -1,0 +1,6 @@
+[submodule "windows/vendor/speech-enhancement-native"]
+	path = windows/vendor/speech-enhancement-native
+	url = https://github.com/biglinux/speech-enhancement-native.git
+[submodule "windows/vendor/swh-plugins"]
+	path = windows/vendor/swh-plugins
+	url = https://github.com/swh/ladspa.git
