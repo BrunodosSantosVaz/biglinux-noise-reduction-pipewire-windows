@@ -67,11 +67,11 @@ jobs:
           AEC_GTCRN_GGUF: ${{ github.workspace }}/windows/vendor/speech-enhancement-native/gtcrn-aec/model/localvqe-pi-aec-v1-49k-f32.gguf
         run: |
           sudo apt-get install -y -qq libasound2-dev libglib2.0-dev pkg-config
-          cargo test --release -p bl-aec -p fftw-shim -p bl-app
+          cargo test --release -p bl-aec -p fftw-shim -p bl-live -p bl-app
       - name: Windows test binaries
         run: |
           mkdir -p dist-tests
-          cargo test --release --target "$TARGET" -p bl-chain -p bl-aec -p fftw-shim -p bl-app --no-run --message-format=json \
+          cargo test --release --target "$TARGET" -p bl-chain -p bl-aec -p fftw-shim -p bl-live -p bl-apo -p bl-app --no-run --message-format=json \
             | jq -r 'select(.profile.test == true) | .executable | select(. != null)' \
             | while read -r exe; do cp "$exe" dist-tests/; done
           cp vendor/speech-enhancement-native/testdata/*.pcm dist-tests/
@@ -108,6 +108,8 @@ jobs:
           $env:BL_TESTDATA = "$PWD\tests"
           $env:AEC_GTCRN_GGUF = "$PWD\dist\models\localvqe-pi-aec-v1-49k-f32.gguf"
           $env:DPDFNET_NATIVE_MODEL = "$PWD\dist\models\dpdfnet2_48khz_hr-w8a16"
+          # The APO as the audio engine loads it, with ladspa\ and models\ beside it.
+          $env:BL_APO_DLL = "$PWD\dist\filtrar_ruidos_apo.dll"
           $failed = 0
           Get-ChildItem tests\*.exe | ForEach-Object {
             Write-Host "== $($_.Name)"
@@ -118,12 +120,40 @@ jobs:
       - name: Silent install and uninstall
         shell: pwsh
         run: |
+          $clsid = '{5D482C31-FCDD-426F-80AD-2496ABD91BE3}'
+          $com = "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32"
+          $engine = "HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\$clsid"
+          $data = "$env:ProgramData\FiltrarRuidos"
           $setup = Get-ChildItem dist\FiltrarRuidos-*-setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           $dir = "$env:ProgramFiles\Filtrar ruidos"
-          foreach ($f in 'filtrar-ruidos.exe', 'ladspa\dfn3_ladspa.dll', 'ladspa\dpdfnet_native.dll', 'models\localvqe-pi-aec-v1-49k-f32.gguf', 'models\dpdfnet2_48khz_hr-w8a16\weights.bin') {
+          foreach ($f in 'filtrar-ruidos.exe', 'filtrar_ruidos_apo.dll', 'ladspa\dfn3_ladspa.dll', 'ladspa\dpdfnet_native.dll', 'models\localvqe-pi-aec-v1-49k-f32.gguf', 'models\dpdfnet2_48khz_hr-w8a16\weights.bin') {
             if (-not (Test-Path "$dir\$f")) { throw "missing after install: $f" }
           }
+          # The APO is registered with COM and the audio engine.
+          $dll = (Get-ItemProperty $com).'(default)'
+          if ($dll -ne "$dir\filtrar_ruidos_apo.dll") { throw "COM server: '$dll'" }
+          if ((Get-ItemProperty $engine).APOInterface0 -ne '{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}') { throw "audio engine registration" }
+          # The shared folder lets the audio service (LOCAL SERVICE) write.
+          if (-not ((Get-Acl $data).Access | Where-Object { $_.IdentityReference -match 'LOCAL SERVICE' })) { throw "ProgramData ACL" }
+
+          # Turning the filter on and off on an endpoint, for real: the
+          # MMDevices keys refuse administrators, the app goes in with
+          # SeRestorePrivilege. (The runner has no microphone: a made-up one.)
+          $id = '{0.0.1.00000000}.{11111111-2222-3333-4444-555555555555}'
+          $fx = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{11111111-2222-3333-4444-555555555555}\FxProperties'
+          $p = Start-Process "$dir\filtrar-ruidos.exe" -ArgumentList "--apo-enable `"$id`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$data\last-error.txt" -ErrorAction SilentlyContinue; throw "--apo-enable: $($p.ExitCode)" }
+          $v = (Get-ItemProperty $fx).'{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},5'
+          if ($v -ne $clsid) { throw "SFX after enable: '$v'" }
+          if (-not (Test-Path "$data\backup-11111111-2222-3333-4444-555555555555.json")) { throw "no backup" }
+          $p = Start-Process "$dir\filtrar-ruidos.exe" -ArgumentList "--apo-disable `"$id`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "--apo-disable: $($p.ExitCode)" }
+          $v = (Get-ItemProperty $fx -ErrorAction SilentlyContinue).'{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},5'
+          if ($v) { throw "SFX left after disable: '$v'" }
+
           Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait
           Start-Sleep -Seconds 3
           if (Test-Path "$dir\filtrar-ruidos.exe") { throw "uninstall left the app behind" }
+          if (Test-Path $com) { throw "uninstall left the COM registration" }
+          if (Test-Path $engine) { throw "uninstall left the audio engine registration" }

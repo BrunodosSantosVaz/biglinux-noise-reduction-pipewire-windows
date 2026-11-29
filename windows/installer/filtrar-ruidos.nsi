@@ -5,6 +5,8 @@ Unicode true
 
 !define APP      "Filtrar ruídos"
 !define EXE      "filtrar-ruidos.exe"
+!define APO      "filtrar_ruidos_apo.dll"
+!define DATA     "FiltrarRuidos"
 !define KEY      "Software\Microsoft\Windows\CurrentVersion\Uninstall\FiltrarRuidosBigLinux"
 !define VBCABLE  "https://vb-audio.com/Cable/"
 
@@ -23,7 +25,7 @@ VIAddVersionKey "FileDescription" "Redução de ruído do microfone (DFN3, DPDFN
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_SHOWREADME "${VBCABLE}"
-!define MUI_FINISHPAGE_SHOWREADME_TEXT "Baixar o VB-CABLE (cabo virtual gratuito, necessário)"
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "Baixar o VB-CABLE (opcional: só se o filtro direto no microfone não funcionar)"
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
 
 !insertmacro MUI_PAGE_WELCOME
@@ -37,16 +39,37 @@ VIAddVersionKey "FileDescription" "Redução de ruído do microfone (DFN3, DPDFN
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Spanish"
 
+; The Windows audio service. An installed filter (APO) is loaded by it, which
+; locks its DLLs: stop it while files are replaced, then start it again.
+!macro AudioService ACTION
+  nsExec::ExecToLog '"$SYSDIR\net.exe" ${ACTION} audiosrv /y'
+  Pop $0
+!macroend
+
 Section "Filtrar ruídos" SecMain
   SectionIn RO
+  ; v0.1.0 put the shortcut in the installing user's menu.
+  Delete "$SMPROGRAMS\${APP}.lnk"
+  SetShellVarContext all
+  IfFileExists "$INSTDIR\${APO}" 0 fresh
+    !insertmacro AudioService stop
+  fresh:
   SetOutPath "$INSTDIR"
   File "${DIST}\${EXE}"
+  File "${DIST}\${APO}"
   File "${DIST}\LICENSE.txt"
   SetOutPath "$INSTDIR\ladspa"
   File "${DIST}\ladspa\*.dll"
   SetOutPath "$INSTDIR\models"
   File /r "${DIST}\models\*"
   SetOutPath "$INSTDIR"
+  ; Settings in, status out: the app (the user) and the filter inside the
+  ; audio service (LOCAL SERVICE) both write here.
+  CreateDirectory "$APPDATA\${DATA}"
+  nsExec::ExecToLog 'icacls "$APPDATA\${DATA}" /grant *S-1-5-32-545:(OI)(CI)M /grant *S-1-5-19:(OI)(CI)M'
+  Pop $0
+  ExecWait '"$INSTDIR\${EXE}" --apo-register' $0
+  !insertmacro AudioService start
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${EXE}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKLM "${KEY}" "DisplayName" "${APP}"
@@ -60,12 +83,20 @@ Section "Filtrar ruídos" SecMain
 SectionEnd
 
 Section "Uninstall"
+  SetShellVarContext all
+  ; Every microphone gets its own effects back, then the filter is unregistered.
+  ExecWait '"$INSTDIR\${EXE}" --apo-disable-all' $0
+  ExecWait '"$INSTDIR\${EXE}" --apo-unregister' $0
+  !insertmacro AudioService stop
   Delete "$SMPROGRAMS\${APP}.lnk"
   RMDir /r "$INSTDIR\ladspa"
   RMDir /r "$INSTDIR\models"
   Delete "$INSTDIR\${EXE}"
+  Delete /REBOOTOK "$INSTDIR\${APO}"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "${KEY}"
+  RMDir /r "$APPDATA\${DATA}"
+  !insertmacro AudioService start
 SectionEnd
