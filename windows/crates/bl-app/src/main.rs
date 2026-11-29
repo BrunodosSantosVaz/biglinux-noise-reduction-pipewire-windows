@@ -25,6 +25,13 @@ fn resources() -> (bl_chain::SearchPath, PathBuf) {
         dirs.push(PathBuf::from(d));
     }
     dirs.push(exe_dir.join("ladspa"));
+    // The DPDFNet plugin reads its weights from DPDFNET_NATIVE_MODEL (on Linux
+    // they live in /usr/share/dpdfnet-native); ship them beside the app.
+    if std::env::var_os("DPDFNET_NATIVE_MODEL").is_none() {
+        let dpdfnet = exe_dir.join("models").join("dpdfnet2_48khz_hr-w8a16");
+        // SAFETY: called first thing in main, before any other thread exists.
+        unsafe { std::env::set_var("DPDFNET_NATIVE_MODEL", dpdfnet) };
+    }
     let model = std::env::var_os("AEC_GTCRN_GGUF").map_or_else(
         || exe_dir.join("models").join(bl_aec::MODEL_FILE),
         PathBuf::from,

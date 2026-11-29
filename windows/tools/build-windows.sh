@@ -19,6 +19,9 @@ echo "== BigLinux Rust plugins"
 cp "$SEN"/target/$T/release/{dfn3_ladspa,dfn3ll_ladspa,limiter_ladspa}.dll "$OUT/"
 cp "$SEN"/target/$T/release-unwind/dpdfnet_native.dll "$OUT/"
 cp "$SEN"/gtcrn-aec/model/localvqe-pi-aec-v1-49k-f32.gguf "$HERE/dist/models/"
+# DPDFNet reads its weights at run time (DPDFNET_NATIVE_MODEL); the app points it here.
+rm -rf "$HERE/dist/models/dpdfnet2_48khz_hr-w8a16"
+cp -r "$SEN"/dpdfnet/model/dpdfnet2_48khz_hr-w8a16 "$HERE/dist/models/"
 
 echo "== SWH plugins (original C, WIN32 build path)"
 (cd "$HERE" && cargo build --release --target $T -p fftw-shim)

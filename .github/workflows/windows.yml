@@ -107,6 +107,7 @@ jobs:
           $env:BL_LADSPA_DIR = "$PWD\dist\ladspa"
           $env:BL_TESTDATA = "$PWD\tests"
           $env:AEC_GTCRN_GGUF = "$PWD\dist\models\localvqe-pi-aec-v1-49k-f32.gguf"
+          $env:DPDFNET_NATIVE_MODEL = "$PWD\dist\models\dpdfnet2_48khz_hr-w8a16"
           $failed = 0
           Get-ChildItem tests\*.exe | ForEach-Object {
             Write-Host "== $($_.Name)"
@@ -120,7 +121,7 @@ jobs:
           $setup = Get-ChildItem dist\FiltrarRuidos-*-setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           $dir = "$env:ProgramFiles\Filtrar ruidos"
-          foreach ($f in 'filtrar-ruidos.exe', 'ladspa\dfn3_ladspa.dll', 'ladspa\dpdfnet_native.dll', 'models\localvqe-pi-aec-v1-49k-f32.gguf') {
+          foreach ($f in 'filtrar-ruidos.exe', 'ladspa\dfn3_ladspa.dll', 'ladspa\dpdfnet_native.dll', 'models\localvqe-pi-aec-v1-49k-f32.gguf', 'models\dpdfnet2_48khz_hr-w8a16\weights.bin') {
             if (-not (Test-Path "$dir\$f")) { throw "missing after install: $f" }
           }
           Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait

@@ -45,7 +45,7 @@ Section "Filtrar ruídos" SecMain
   SetOutPath "$INSTDIR\ladspa"
   File "${DIST}\ladspa\*.dll"
   SetOutPath "$INSTDIR\models"
-  File "${DIST}\models\*.gguf"
+  File /r "${DIST}\models\*"
   SetOutPath "$INSTDIR"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${EXE}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
