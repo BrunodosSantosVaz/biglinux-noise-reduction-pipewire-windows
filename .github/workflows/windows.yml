@@ -66,7 +66,7 @@ jobs:
         env:
           AEC_GTCRN_GGUF: ${{ github.workspace }}/windows/vendor/speech-enhancement-native/gtcrn-aec/model/localvqe-pi-aec-v1-49k-f32.gguf
         run: |
-          sudo apt-get install -y -qq libasound2-dev pkg-config
+          sudo apt-get install -y -qq libasound2-dev libglib2.0-dev pkg-config
           cargo test --release -p bl-aec -p fftw-shim -p bl-app
       - name: Windows test binaries
         run: |
