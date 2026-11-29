@@ -230,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "bl-aec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gtcrn-aec",
  "ops",
@@ -238,7 +238,7 @@ dependencies = [
 
 [[package]]
 name = "bl-apo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bl-chain",
  "bl-core",
@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "bl-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bl-aec",
  "bl-chain",
@@ -271,7 +271,7 @@ dependencies = [
 
 [[package]]
 name = "bl-chain"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bl-core",
  "libloading",
@@ -279,7 +279,7 @@ dependencies = [
 
 [[package]]
 name = "bl-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "gio",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "bl-live"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bl-chain",
  "bl-core",
@@ -901,7 +901,7 @@ dependencies = [
 
 [[package]]
 name = "fftw-shim"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "realfft",
 ]
