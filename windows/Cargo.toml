@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/bl-core", "crates/bl-chain", "crates/fftw-shim", "crates/bl-aec", "crates/bl-app"]
+members = ["crates/bl-core", "crates/bl-chain", "crates/fftw-shim", "crates/bl-aec", "crates/bl-live", "crates/bl-apo", "crates/bl-app"]
 resolver = "3"
 # The vendored originals are their own workspaces.
 exclude = ["vendor"]

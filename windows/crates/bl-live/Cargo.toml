@@ -1,0 +1,23 @@
+[package]
+name = "bl-live"
+description = "What the Windows app and the APO share: the original's chain rules, the stream processor around the 48 kHz graphs and the files they exchange"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bl-core = { path = "../bl-core" }
+bl-chain = { path = "../bl-chain" }
+rubato = "=0.16.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+] }
