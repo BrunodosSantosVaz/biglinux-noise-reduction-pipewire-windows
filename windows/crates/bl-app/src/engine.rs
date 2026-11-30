@@ -384,6 +384,19 @@ impl Engine {
         self.system = None;
     }
 
+    /// Only the digital part of the microphone volume moved (it moves at every
+    /// step of a calibration): no reconciling, no device enumeration.
+    pub fn set_gain(&mut self, db: f32) {
+        if let Some(p) = self.mic.as_ref() {
+            let _ = p.tx.send(Cmd::Gain(db));
+        }
+        if cfg!(windows) {
+            let mut e = bl_live::shared::read_extras();
+            e.digital_db = db;
+            let _ = bl_live::shared::write_extras(&e);
+        }
+    }
+
     /// Brings the engine to `s` with devices `d`, as the original's
     /// reconcile/live-update does for PipeWire.
     pub fn apply(&mut self, s: &AppSettings, d: &DeviceChoice) -> Result<(), String> {

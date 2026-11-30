@@ -19,7 +19,25 @@ pub struct Tray {
 #[cfg(not(windows))]
 pub struct Tray;
 
+/// A hidden window is not redrawn, so egui would never see the command:
+/// bring the window back with Win32 first, then tell egui.
+#[cfg(windows)]
+fn native_show() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW};
+    let title: Vec<u16> = crate::i18n::tr("Filter noise").encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let h = FindWindowW(std::ptr::null(), title.as_ptr());
+        if !h.is_null() {
+            ShowWindow(h, SW_SHOW);
+            ShowWindow(h, SW_RESTORE);
+            SetForegroundWindow(h);
+        }
+    }
+}
+
 fn show(ctx: &egui::Context) {
+    #[cfg(windows)]
+    native_show();
     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -55,8 +73,10 @@ impl Tray {
         }));
         let c = ctx.clone();
         TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                show(&c);
+            match e {
+                TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
+                | TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => show(&c),
+                _ => {}
             }
         }));
         Some(Self { _icon: tray })
