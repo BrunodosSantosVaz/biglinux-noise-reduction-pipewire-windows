@@ -582,8 +582,8 @@ unsafe extern "system" fn cfg_lock_for_process(
         let rate = fi.frames_per_second.round() as u32;
         let channels = fi.samples_per_frame as usize;
         let max_frames = i.max_frame_count as usize;
-        let endpoint = bl_live::shared::endpoint_key(&o.endpoint.lock().unwrap_or_else(|e| e.into_inner()));
-        let Ok(live) = std::panic::catch_unwind(|| Live::start(rate, channels, max_frames, endpoint)) else {
+        let id = o.endpoint.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let Ok(live) = std::panic::catch_unwind(|| Live::start(rate, channels, max_frames, id)) else {
             return E_FAIL;
         };
         o.latency_hns.store(live.latency_hns(), Ordering::Relaxed);

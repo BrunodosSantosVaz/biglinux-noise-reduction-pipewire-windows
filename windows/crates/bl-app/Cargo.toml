@@ -29,10 +29,12 @@ env_logger = "0.11"
 
 
 [target.'cfg(windows)'.dependencies]
+tray-icon = { version = "0.19", default-features = false }
 # The same windows crate cpal uses, for the endpoint ids the APO is keyed by.
 windows = { version = "0.54", features = [
   "Win32_Devices_FunctionDiscovery",
   "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_UI_Shell_PropertiesSystem",

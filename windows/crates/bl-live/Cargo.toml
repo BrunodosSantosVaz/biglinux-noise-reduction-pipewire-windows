@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 bl-core = { path = "../bl-core" }
 bl-chain = { path = "../bl-chain" }
+bl-aec = { path = "../bl-aec" }
 rubato = "=0.16.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

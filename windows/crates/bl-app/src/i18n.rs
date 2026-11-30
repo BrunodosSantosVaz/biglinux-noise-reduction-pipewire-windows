@@ -51,6 +51,77 @@ pub fn tr(msgid: &str) -> String {
 
 /// Text the Windows port adds (devices, virtual cable). English is the msgid.
 static WINDOWS_TEXT: &[(&str, &[(&str, &str)])] = &[
+    ("Adjust volume", &[("pt", "Ajustar volume"), ("es", "Ajustar volumen")]),
+    ("Speak normally into the microphone…", &[("pt", "Fale normalmente no microfone…"), ("es", "Hable normalmente en el micrófono…")]),
+    ("I did not hear you. Speak normally and try again.", &[("pt", "Não ouvi você. Fale normalmente e tente de novo."), ("es", "No le oí. Hable normalmente e inténtelo de nuevo.")]),
+    ("Voice level", &[("pt", "Nível da voz"), ("es", "Nivel de la voz")]),
+    ("Adjusted level", &[("pt", "Nível ajustado"), ("es", "Nivel ajustado")]),
+    ("Not adjusted yet — measure this microphone.", &[("pt", "Ainda não ajustado — meça este microfone."), ("es", "Aún sin ajustar — mida este micrófono.")]),
+    (
+        "Raises a quiet voice and lowers a loud one, always between the minimum and the maximum below. 100% is the level “Adjust volume” found.",
+        &[
+            ("pt", "Sobe a voz baixa e abaixa a voz alta, sempre entre o mínimo e o máximo abaixo. 100% é o nível que o “Ajustar volume” encontrou."),
+            ("es", "Sube la voz baja y baja la voz alta, siempre entre el mínimo y el máximo de abajo. 100% es el nivel que encontró “Ajustar volumen”."),
+        ],
+    ),
+    ("Turn on in the speakers", &[("pt", "Ligar nos alto-falantes"), ("es", "Activar en los altavoces")]),
+    ("Turn off in the speakers", &[("pt", "Desligar dos alto-falantes"), ("es", "Desactivar en los altavoces")]),
+    ("The speakers pass their sound to the microphone filter", &[("pt", "Os alto-falantes passam o som para o filtro do microfone"), ("es", "Los altavoces pasan su sonido al filtro del micrófono")]),
+    ("Echo cancellation is working.", &[("pt", "O cancelamento de eco está funcionando."), ("es", "La cancelación de eco está funcionando.")]),
+    ("Waiting for sound from the speakers…", &[("pt", "Esperando som dos alto-falantes…"), ("es", "Esperando sonido de los altavoces…")]),
+    ("Turn on the filter in the microphone to cancel the echo.", &[("pt", "Ligue o filtro no microfone para cancelar o eco."), ("es", "Active el filtro en el micrófono para cancelar el eco.")]),
+    ("Echo cancellation needs a filter in the speakers too", &[("pt", "O cancelamento de eco precisa de um filtro nos alto-falantes também"), ("es", "La cancelación de eco necesita también un filtro en los altavoces")]),
+    ("It only listens to what plays on", &[("pt", "Ele só escuta o que toca em"), ("es", "Solo escucha lo que suena en")]),
+    ("Play some sound or wait a few seconds.", &[("pt", "Toque algum som ou espere alguns segundos."), ("es", "Reproduzca algún sonido o espere unos segundos.")]),
+    (
+        "Windows asks for administrator permission. The PC's sound stops for a few seconds while the audio service restarts. Headphones do not need this.",
+        &[
+            ("pt", "O Windows pede permissão de administrador. O som do PC para por alguns segundos enquanto o serviço de áudio reinicia. Fones de ouvido não precisam disso."),
+            ("es", "Windows pide permiso de administrador. El sonido del PC se detiene unos segundos mientras se reinicia el servicio de audio. Los auriculares no lo necesitan."),
+        ],
+    ),
+    ("Open", &[("pt", "Abrir"), ("es", "Abrir")]),
+    ("Quit", &[("pt", "Sair"), ("es", "Salir")]),
+    ("Microphone", &[("pt", "Microfone"), ("es", "Micrófono")]),
+    ("AI method", &[("pt", "Método de IA"), ("es", "Método de IA")]),
+    (
+        "DFN3 with the lowest delay, for calls and games. It leaves a little more noise than DFN3.",
+        &[
+            ("pt", "DFN3 com o menor atraso, para chamadas e jogos. Deixa um pouco mais de ruído que o DFN3."),
+            ("es", "DFN3 con el menor retraso, para llamadas y juegos. Deja un poco más de ruido que DFN3."),
+        ],
+    ),
+    (
+        "keeps quiet voices, more noise gets through",
+        &[
+            ("pt", "mantém vozes baixas, deixa passar mais ruído"),
+            ("es", "conserva voces bajas, deja pasar más ruido"),
+        ],
+    ),
+    (
+        "mutes more noise, may cut faint words",
+        &[
+            ("pt", "silencia mais ruído, pode cortar palavras fracas"),
+            ("es", "silencia más ruido, puede cortar palabras débiles"),
+        ],
+    ),
+    ("Advanced adjustments", &[("pt", "Ajustes avançados"), ("es", "Ajustes avanzados")]),
+    ("Minimum volume (%)", &[("pt", "Volume mínimo (%)"), ("es", "Volumen mínimo (%)")]),
+    ("Maximum volume (%)", &[("pt", "Volume máximo (%)"), ("es", "Volumen máximo (%)")]),
+    (
+        "Raises a quiet voice and lowers a loud one, always between the minimum and the maximum below.",
+        &[
+            ("pt", "Sobe a voz baixa e abaixa a voz alta, sempre entre o mínimo e o máximo abaixo."),
+            ("es", "Sube la voz baja y baja la voz alta, siempre entre el mínimo y el máximo de abajo."),
+        ],
+    ),
+    (
+        "How hard the pauses between words are muted. Higher mutes more. Not used while “Noise that still gets through” is on.",
+        &[
+            ("pt", "Quanto as pausas entre palavras são silenciadas. Mais alto silencia mais. Não vale enquanto “Ruídos que ainda passam” está ligado."),
+            ("es", "Cuánto se silencian las pausas entre palabras. Más alto silencia más. No vale mientras “Ruidos que aún pasan” está activado."),
+        ],
+    ),
     ("Devices", &[("pt", "Dispositivos"), ("es", "Dispositivos")]),
     ("Real microphone", &[("pt", "Microfone real"), ("es", "Micrófono real")]),
     (

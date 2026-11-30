@@ -9,8 +9,10 @@
 //! - [`fx`] (Windows): turning the APO on and off for a microphone, keeping
 //!   the endpoint's original effects to put them back.
 
+pub mod agc;
 pub mod chain;
 pub mod dsp;
+pub mod echoref;
 pub mod shared;
 
 #[cfg(windows)]

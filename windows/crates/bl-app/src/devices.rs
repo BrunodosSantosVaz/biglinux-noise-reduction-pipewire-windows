@@ -33,6 +33,9 @@ pub struct DeviceChoice {
     pub system_capture: Option<String>,
     /// …and the real speakers the filtered sound is played on.
     pub system_play: Option<String>,
+    /// The part of the microphone volume the hardware cannot do, in dB
+    /// (see `bl_live::agc`); the rest is Windows' own capture volume.
+    pub digital_db: f32,
 }
 
 pub fn file() -> PathBuf {
