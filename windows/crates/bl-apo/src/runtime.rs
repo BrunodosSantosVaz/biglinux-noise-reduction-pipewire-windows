@@ -4,7 +4,9 @@
 
 use bl_chain::{Graph, GraphSpec, SearchPath};
 use bl_core::config::AppSettings;
+use bl_aec::EchoCanceller;
 use bl_live::chain::{self, Processor, RATE};
+use bl_live::{dsp, echoref};
 use bl_live::shared::{self, ApoStatus};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
@@ -16,6 +18,8 @@ use std::time::{Duration, SystemTime};
 enum Cmd {
     Graph(Box<Graph>),
     Controls(Box<GraphSpec>),
+    Gain(f32),
+    Aec(Option<Box<EchoCanceller>>),
 }
 
 /// What the audio thread hands back to be freed elsewhere (held only to be
@@ -24,6 +28,7 @@ enum Cmd {
 enum Trash {
     Graph(Box<Graph>),
     Spec(Box<GraphSpec>),
+    Aec(Option<Box<EchoCanceller>>),
 }
 
 #[derive(Default)]
@@ -140,13 +145,19 @@ fn build(s: &AppSettings, search: &SearchPath) -> (GraphSpec, Graph, Option<Stri
     }
 }
 
-fn stamp() -> Option<(SystemTime, u64)> {
-    let m = std::fs::metadata(shared::settings_file()).ok()?;
+type Stamp = Option<(SystemTime, u64)>;
+
+fn stamp_of(path: std::path::PathBuf) -> Stamp {
+    let m = std::fs::metadata(path).ok()?;
     Some((m.modified().ok()?, m.len()))
 }
 
+fn stamp() -> (Stamp, Stamp) {
+    (stamp_of(shared::settings_file()), stamp_of(shared::extras_file()))
+}
+
 /// One locked APO: the audio-thread half and the watcher thread.
-pub struct Live {
+pub struct Mic {
     proc: Processor,
     cmds: rtrb::Consumer<Cmd>,
     trash: rtrb::Producer<Trash>,
@@ -156,13 +167,15 @@ pub struct Live {
     scratch: Vec<f32>,
 }
 
-impl Live {
-    pub fn start(rate: u32, channels: usize, max_frames: usize, endpoint: String) -> Live {
+impl Mic {
+    pub fn start(rate: u32, channels: usize, max_frames: usize, endpoint: String) -> Mic {
         init_env();
         let search = search_path();
         let settings = current_settings();
         let (spec, graph, error) = build(&settings, &search);
-        let proc = Processor::new(graph, rate, channels);
+        let mut proc = Processor::new(graph, rate, channels);
+        proc.set_gain(shared::read_extras().digital_db);
+        echoref::init();
         let (cmd_tx, cmds) = rtrb::RingBuffer::new(8);
         let (trash, trash_rx) = rtrb::RingBuffer::new(16);
         let stats = Arc::new(Stats::default());
@@ -175,6 +188,7 @@ impl Live {
             spec,
             stamp: stamp(),
             search,
+            echo: false,
             status: ApoStatus {
                 version: env!("CARGO_PKG_VERSION").into(),
                 pid: std::process::id(),
@@ -188,9 +202,13 @@ impl Live {
         };
         let watcher = std::thread::Builder::new()
             .name("filtrar-ruidos-apo".into())
-            .spawn(move || watcher.run())
+            .spawn(move || {
+                let mut watcher = watcher;
+                watcher.extras();
+                watcher.run()
+            })
             .ok();
-        Live {
+        Mic {
             proc,
             cmds,
             trash,
@@ -220,6 +238,11 @@ impl Live {
                 Cmd::Controls(spec) => {
                     self.proc.apply_controls(&spec);
                     let _ = self.trash.push(Trash::Spec(spec));
+                }
+                Cmd::Gain(db) => self.proc.set_gain(db),
+                Cmd::Aec(mut a) => {
+                    self.proc.exchange_aec(&mut a);
+                    let _ = self.trash.push(Trash::Aec(a));
                 }
             }
         }
@@ -260,7 +283,7 @@ impl Live {
     }
 }
 
-impl Drop for Live {
+impl Drop for Mic {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Some(w) = self.watcher.take() {
@@ -276,9 +299,11 @@ struct Watcher {
     stats: Arc<Stats>,
     stop: Arc<AtomicBool>,
     spec: GraphSpec,
-    stamp: Option<(SystemTime, u64)>,
+    stamp: (Stamp, Stamp),
     search: SearchPath,
     status: ApoStatus,
+    /// The echo canceller the audio thread has.
+    echo: bool,
 }
 
 impl Watcher {
@@ -290,10 +315,13 @@ impl Watcher {
                 drop(t);
             }
             let st = stamp();
-            if st != self.stamp {
-                self.stamp = st;
+            if st.1 != self.stamp.1 {
+                self.extras();
+            }
+            if st.0 != self.stamp.0 {
                 self.reload();
             }
+            self.stamp = st;
             if tick % 2 == 0 {
                 let frames = self.stats.frames.load(Ordering::Relaxed);
                 let now = shared::now_ms();
@@ -301,6 +329,8 @@ impl Watcher {
                     self.status.last_audio_ms = now;
                     last_frames = frames;
                 }
+                self.status.echo = self.echo;
+                self.status.echo_ref = self.echo && echoref::alive_within(3_000);
                 self.status.frames = frames;
                 self.status.written_ms = now;
                 self.status.input_db = shared::to_db(f32::from_bits(self.stats.in_peak.swap(0, Ordering::Relaxed)));
@@ -312,6 +342,27 @@ impl Watcher {
             }
             tick += 1;
             std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+
+    /// Automatic volume, and the echo canceller (loaded here, off the audio thread).
+    fn extras(&mut self) {
+        let e = shared::read_extras();
+        let _ = self.cmds.push(Cmd::Gain(e.digital_db));
+        if e.echo != self.echo {
+            let aec = e.echo.then(|| {
+                let model = module_dir().join("models").join(bl_aec::MODEL_FILE);
+                EchoCanceller::load(&model.to_string_lossy())
+            });
+            match aec {
+                Some(Err(err)) => self.status.error = Some(format!("echo cancellation: {err}")),
+                other => {
+                    let aec = other.and_then(Result::ok).map(Box::new);
+                    if self.cmds.push(Cmd::Aec(aec)).is_ok() {
+                        self.echo = e.echo;
+                    }
+                }
+            }
         }
     }
 
@@ -331,6 +382,132 @@ impl Watcher {
                 }
                 self.status.error = error;
             }
+        }
+    }
+}
+
+/// The speakers' side: passes the sound through untouched and hands a copy
+/// to the microphone's echo canceller ([`echoref`]).
+pub struct Tap {
+    rate: u32,
+    channels: usize,
+    rs: dsp::Stream,
+    mono: Vec<f32>,
+    mono48: Vec<Vec<f32>>,
+    stats: Arc<Stats>,
+    stop: Arc<AtomicBool>,
+    reporter: Option<JoinHandle<()>>,
+}
+
+impl Tap {
+    fn start(rate: u32, channels: usize, endpoint: String) -> Tap {
+        echoref::init();
+        let stats = Arc::new(Stats::default());
+        let stop = Arc::new(AtomicBool::new(false));
+        let (s, st) = (stats.clone(), stop.clone());
+        let reporter = std::thread::Builder::new()
+            .name("filtrar-ruidos-apo-out".into())
+            .spawn(move || {
+                let mut status = ApoStatus {
+                    version: env!("CARGO_PKG_VERSION").into(),
+                    pid: std::process::id(),
+                    endpoint,
+                    rate,
+                    channels: channels as u32,
+                    model: "speaker".into(),
+                    ..Default::default()
+                };
+                let mut last = 0u64;
+                while !st.load(Ordering::Relaxed) {
+                    let frames = s.frames.load(Ordering::Relaxed);
+                    let now = shared::now_ms();
+                    if frames != last {
+                        status.last_audio_ms = now;
+                        last = frames;
+                    }
+                    status.frames = frames;
+                    status.written_ms = now;
+                    status.input_db = shared::to_db(f32::from_bits(s.in_peak.swap(0, Ordering::Relaxed)));
+                    let _ = shared::write_status(&status);
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            })
+            .ok();
+        let cap = rate.max(RATE) as usize;
+        Tap {
+            rate,
+            channels: channels.max(1),
+            rs: dsp::Stream::new(rate, RATE, 1),
+            mono: Vec::with_capacity(cap),
+            mono48: vec![Vec::with_capacity(cap)],
+            stats,
+            stop,
+            reporter,
+        }
+    }
+
+    fn process(&mut self, input: Option<&[f32]>, output: &mut [f32], same_buffer: bool) {
+        match input {
+            Some(x) if !same_buffer => output.copy_from_slice(&x[..output.len()]),
+            Some(_) => {}
+            None => output.fill(0.0),
+        }
+        let n = output.len() / self.channels;
+        self.mono.clear();
+        dsp::downmix(&output[..n * self.channels], self.channels, &mut self.mono);
+        self.mono48[0].clear();
+        let _ = self.rate;
+        self.rs.process(&[&self.mono], &mut self.mono48);
+        echoref::push(&self.mono48[0]);
+        Stats::bump(&self.stats.in_peak, dsp::peak(&self.mono));
+        self.stats.frames.fetch_add(n as u64, Ordering::Relaxed);
+    }
+}
+
+impl Drop for Tap {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(w) = self.reporter.take() {
+            let _ = w.join();
+        }
+    }
+}
+
+/// What the audio engine locked: the microphone's filter or the speakers' tap.
+pub enum Live {
+    Mic(Box<Mic>),
+    Speaker(Box<Tap>),
+}
+
+impl Live {
+    /// Playback endpoint ids are `{0.0.0.…}`, capture ones `{0.0.1.…}`.
+    pub fn start(rate: u32, channels: usize, max_frames: usize, endpoint_id: String) -> Live {
+        let key = shared::endpoint_key(&endpoint_id);
+        if endpoint_id.starts_with("{0.0.0.") {
+            Live::Speaker(Box::new(Tap::start(rate, channels, key)))
+        } else {
+            Live::Mic(Box::new(Mic::start(rate, channels, max_frames, key)))
+        }
+    }
+
+    pub fn channels(&self) -> usize {
+        match self {
+            Live::Mic(m) => m.channels(),
+            Live::Speaker(t) => t.channels,
+        }
+    }
+
+    pub fn latency_hns(&self) -> i64 {
+        match self {
+            Live::Mic(m) => m.latency_hns(),
+            Live::Speaker(_) => 0,
+        }
+    }
+
+    pub fn process(&mut self, input: Option<&[f32]>, output: &mut [f32], same_buffer: bool) {
+        match self {
+            Live::Mic(m) => m.process(input, output, same_buffer),
+            Live::Speaker(t) => t.process(input, output, same_buffer),
         }
     }
 }

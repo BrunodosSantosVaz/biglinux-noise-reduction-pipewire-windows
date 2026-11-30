@@ -29,15 +29,17 @@ windows/
   Cargo.toml                 ← workspace (exclude = ["vendor"]); versão em windows/VERSION
   rust-toolchain.toml        ← Rust 1.98.1 (1.98.0 compila errado vtables do realfft)
   crates/
-    bl-core/                 ← inclui src/ original via #[path] (nada copiado)
+    bl-core/                 ← inclui src/ original via #[path] (nada copiado); level.rs = o driver Windows do controlador de volume original (`src/agc/{features,control}.rs`, intactos): `Follower` (Acompanhar minha voz) e `Pass` (Ajustar volume)
     bl-chain/                ← executor Rust da filter-chain do PipeWire + filtros internos (fórmulas do PipeWire 1.6) + carregador LADSPA
     bl-aec/                  ← cancelador de eco GTCRN-AEC
     bl-live/                 ← compartilhado app↔APO: regra da cadeia (mic_spec), Processor (48 kHz ↔ qualquer taxa/canais),
+                               agc.rs = a parte digital do volume do microfone (ganho em dB depois do filtro), echoref.rs = fila da referência de eco (alto-falantes → microfone, dentro do audiodg),
+                               extras.json em ProgramData = ganho digital + eco, lidos pelo APO,
                                arquivos em %ProgramData%\FiltrarRuidos (settings.json, status-<endpoint>.json),
                                fx.rs = liga/desliga o APO no registro do endpoint (com backup), reg.rs = registro Win32
     bl-apo/                  ← a DLL do APO (filtrar_ruidos_apo.dll): COM à mão (com agregação), runtime.rs = grafo na thread de áudio
     fftw-shim/               ← substitui a FFTW para o pitch_scale do SWH
-    bl-app/                  ← app: WASAPI (cpal), janela (egui), apo.rs (estado do APO + passos de administrador), sysinfo.rs → filtrar-ruidos.exe
+    bl-app/                  ← app: WASAPI (cpal), janela (egui), apo.rs (estado do APO + passos de administrador), sysinfo.rs, tray.rs (ícone na bandeja; fechar a janela esconde) → filtrar-ruidos.exe
   native/swh/                ← config.h para compilar os SWH no Windows
   patches/                   ← patches aplicados aos submódulos
   tools/
@@ -51,7 +53,7 @@ windows/
 docs/icon.svg                ← ícone original do app
 ```
 
-**Fluxo do áudio, modo APO (padrão):** o `audiodg.exe` carrega `filtrar_ruidos_apo.dll` como efeito de fluxo (SFX) do microfone → `Processor` (mono, reamostragem para 48 kHz se preciso, atraso fixo de 25 ms) → **mesma cadeia do original** (`mic_spec`) → de volta ao microfone. Sem AEC (o APO não ouve os alto-falantes). O app abre o microfone só para os medidores e o "Ouvir de volta".
+**Fluxo do áudio, modo APO (padrão):** o `audiodg.exe` carrega `filtrar_ruidos_apo.dll` como efeito de fluxo (SFX) do microfone → `Processor` (mono, reamostragem para 48 kHz se preciso, atraso fixo de 25 ms) → **mesma cadeia do original** (`mic_spec`) → de volta ao microfone. Eco: um segundo APO, de *endpoint* (EFX), nos alto-falantes passa o som adiante sem mexer e copia o mix para `echoref`; o APO do microfone puxa essa referência e roda o GTCRN-AEC antes da cadeia. Os dois vivem no mesmo `audiodg.exe`; se não, não há referência e o microfone passa sem cancelar (o app mostra "esperando som dos alto-falantes"). O app abre o microfone só para os medidores e o "Ouvir de volta".
 
 **Fluxo do áudio, modo cabo virtual:** microfone (WASAPI) → reamostragem 48 kHz → AEC (referência = loopback dos alto-falantes) → **mesma cadeia do original** (`build_mic_conf`), executada por `bl-chain` em blocos de 480 amostras → `CABLE Input`.
 
@@ -62,7 +64,7 @@ docs/icon.svg                ← ícone original do app
 - **Passos de administrador:** o app roda a si mesmo elevado (`runas`) com `--apo-enable <id>`, `--apo-disable <id>`, `--apo-restart-audio`, `--apo-disable-all` (desinstalador), `--apo-register` e `--apo-unregister`. Erros vão para `%ProgramData%\FiltrarRuidos\last-error.txt`.
 - **Configurações e status:** o app grava `settings.json` (as `apo_settings`) em ProgramData; o watcher do APO relê a cada 250 ms e troca controles ou o grafo sem travar a thread de áudio (rtrb + "lixeira" liberada fora dela). O APO grava `status-<endpoint>.json` a cada 500 ms; o app mostra **✔ Funcionando** quando `last_audio_ms` tem menos de 3 s.
 - **Segurança da thread de áudio:** `catch_unwind` em volta de tudo; se algo entrar em pânico, o APO passa o microfone sem filtrar (nunca derruba o áudio do Windows). Nenhuma alocação ou liberação de grafo na thread de áudio.
-- **Limitações conhecidas:** sem cancelamento de eco no modo APO; apps que abrem o microfone em modo *raw* pulam os efeitos; alguns drivers não aceitam SFX de terceiros. Por isso o app oferece o VB-CABLE quando não vê o status.
+- **Limitações conhecidas:** o eco no modo APO nunca foi testado num Windows real (as chaves `EFX` `…,7`/`,15`/modos `,7` e o alinhamento sem estimar atraso são o ponto a confirmar); apps que abrem o microfone em modo *raw* pulam os efeitos; alguns drivers não aceitam SFX de terceiros. Por isso o app oferece o VB-CABLE quando não vê o status.
 
 **Recursos em tempo de execução** (o app procura ao lado do `.exe`, e as variáveis sobrescrevem):
 
@@ -117,6 +119,12 @@ Inspirado no [Big Bang](https://github.com/BrunodosSantosVaz/big-bang), **sem tr
 - Wiki com 8 páginas, quadro em Kanban, Discussions ativado.
 - **Pendente (só o dono pode fazer):** testar num PC Windows de verdade: (1) "Ligar no microfone" mostra ✔ Funcionando e o Discord recebe a voz limpa; (2) se mostrar ✖, o plano B com VB-CABLE.
 - **Ideias de próximo passo, sem pedido do dono:** ícone `.ico` no app e no instalador (`windows/installer/icon.ico`; o `build.rs` já o usa se existir); cancelamento de eco no modo APO (o Windows 11 oferece referência de loopback a APOs de AEC); assinatura de código do instalador e da DLL.
+
+- **Paridade de layout com o original** (branch `feature/linux-parity-ui`): barra lateral com os mesmos grupos de linhas (Redução de ruído com **método de IA** explícito: DFN3 / DPDFNet / DFN3-LL; Ruídos que ainda passam; Eco; Microfone em uso; Som da voz; Volume do microfone com *Acompanhar minha voz* e faixa mínimo–máximo) e painel ao vivo ao lado. Ícone no `.exe`, na janela e na bandeja (`installer/icon.ico` e `bl-app/assets/icon-64.rgba` saem de `docs/icon.svg`); o instalador liga o início com o Windows (`--tray`).
+- **Diferença conhecida do original:** o volume automático é **digital** (o APO não controla o volume do hardware do Windows); o do original move o volume do PipeWire.
+- **Volume do microfone igual ao original:** botão 0–300%, *Acompanhar minha voz* com mínimo/máximo, *Aplicar limites* e *Ajustar volume* (a calibração do original, 8 s). O controlador é o do original; no Windows o atuador (`bl-app/src/level.rs`) é o volume de captura do Windows (`IAudioEndpointVolume`, em dB, na faixa do hardware) mais um ganho digital depois do filtro para o que o hardware não alcança (a escala é a do wpctl: 100% = 0 dB, 300% = +28,6 dB). Calibrações ficam em `mic_calibration` do `settings.json`, por endpoint. Testado num Windows real (microfone Plantronics: hardware de só −2..+2 dB).
+- **Eco no modo APO** (APO nos alto-falantes + referência em memória) implementado, **ainda sem teste em Windows real**.
+- **Ainda sem:** a página de diagnóstico.
 
 ## 7. Trazer novidades do original
 

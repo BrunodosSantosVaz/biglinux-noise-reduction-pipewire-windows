@@ -45,16 +45,27 @@ const GRACE: Duration = Duration::from_secs(12);
 
 /// The APO's state for `mic` (`None` = the default microphone).
 pub fn health(mic: Option<&str>, since: Instant) -> (Option<Endpoint>, Health) {
+    health_of(mic, false, since)
+}
+
+/// The same for the default speakers, where the filter only taps the echo
+/// reference (`render`).
+pub fn speaker_health(since: Instant) -> (Option<Endpoint>, Health) {
+    health_of(None, true, since)
+}
+
+fn health_of(name: Option<&str>, render: bool, since: Instant) -> (Option<Endpoint>, Health) {
     #[cfg(windows)]
     {
         use bl_live::fx;
-        let Some(ep) = endpoint_for(mic) else {
+        let Some(ep) = endpoint_flow(name, render) else {
             return (None, Health::Unavailable);
         };
         if !fx::registered() {
             return (Some(ep), Health::NotInstalled);
         }
-        let st = fx::state(fx::Place::SYSTEM, &ep.key());
+        let place = if render { fx::Place::SYSTEM_RENDER } else { fx::Place::SYSTEM };
+        let st = fx::state(place, &ep.key());
         let h = if !st.ours {
             Health::Off
         } else if st.enhancements_off {
@@ -70,25 +81,26 @@ pub fn health(mic: Option<&str>, since: Instant) -> (Option<Endpoint>, Health) {
     }
     #[cfg(not(windows))]
     {
-        let _ = (mic, since);
+        let _ = (name, render, since);
         (None, Health::Unavailable)
     }
 }
 
 /// The endpoint cpal calls `name` (`None` = Windows' default microphone).
+/// A capture endpoint, or (`render`) a playback one.
 #[cfg(windows)]
-pub fn endpoint_for(name: Option<&str>) -> Option<Endpoint> {
+fn endpoint_flow(name: Option<&str>, render: bool) -> Option<Endpoint> {
     let name = name.map(str::to_string);
     // COM on a thread of its own: the window's thread is already set up by
     // winit for a different apartment.
-    std::thread::spawn(move || unsafe { endpoint_com(name.as_deref()) }).join().ok().flatten()
+    std::thread::spawn(move || unsafe { endpoint_com(name.as_deref(), render) }).join().ok().flatten()
 }
 
 #[cfg(windows)]
-unsafe fn endpoint_com(name: Option<&str>) -> Option<Endpoint> {
+unsafe fn endpoint_com(name: Option<&str>, render: bool) -> Option<Endpoint> {
     use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
     use windows::Win32::Media::Audio::{
-        DEVICE_STATE_ACTIVE, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eConsole,
+        DEVICE_STATE_ACTIVE, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eConsole, eRender,
     };
     use windows::Win32::System::Com::{
         CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, STGM_READ,
@@ -104,10 +116,11 @@ unsafe fn endpoint_com(name: Option<&str>) -> Option<Endpoint> {
             let name = store.GetValue(&PKEY_Device_FriendlyName).ok()?.to_string();
             Some(Endpoint { id: id_s?, name })
         };
+        let flow = if render { eRender } else { eCapture };
         match name {
-            None => describe(&en.GetDefaultAudioEndpoint(eCapture, eConsole).ok()?),
+            None => describe(&en.GetDefaultAudioEndpoint(flow, eConsole).ok()?),
             Some(n) => {
-                let all = en.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE).ok()?;
+                let all = en.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE).ok()?;
                 (0..all.GetCount().ok()?)
                     .filter_map(|i| all.Item(i).ok())
                     .filter_map(|d| describe(&d))
@@ -192,11 +205,20 @@ fn run_cli(cmd: &str, arg: Option<&str>) -> std::io::Result<()> {
             fx::disable(Place::SYSTEM, &key()?)?;
             restart()
         }
+        // The speakers' echo-reference tap.
+        "--apo-enable-out" => {
+            fx::enable(Place::SYSTEM_RENDER, &key()?)?;
+            restart()
+        }
+        "--apo-disable-out" => {
+            fx::disable(Place::SYSTEM_RENDER, &key()?)?;
+            restart()
+        }
         "--apo-restart-audio" => fx::restart_audio_service(),
         // Uninstall: give every microphone its own effects back.
         "--apo-disable-all" => {
             for k in fx::enabled_endpoints() {
-                fx::disable(Place::SYSTEM, &k)?;
+                fx::disable_anywhere(&k)?;
             }
             restart()
         }

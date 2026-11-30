@@ -16,6 +16,7 @@ crate-type = ["cdylib", "rlib"]
 bl-core = { path = "../bl-core" }
 bl-chain = { path = "../bl-chain" }
 bl-live = { path = "../bl-live" }
+bl-aec = { path = "../bl-aec" }
 rtrb = "=0.3.2"
 
 [target.'cfg(windows)'.dependencies]

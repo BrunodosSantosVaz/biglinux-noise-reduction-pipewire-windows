@@ -1,7 +1,9 @@
 //! The microphone chain outside PipeWire: which graph the original runs, and
 //! a processor that runs it on a device stream.
 
+use crate::agc::Gain;
 use crate::dsp;
+use bl_aec::EchoCanceller;
 use bl_chain::{Graph, GraphSpec};
 use bl_core::config::AppSettings;
 
@@ -45,6 +47,10 @@ pub fn apo_settings(s: &AppSettings) -> AppSettings {
 /// stream is resampled both ways behind a fixed 25 ms delay.
 pub struct Processor {
     graph: Graph,
+    gain: Gain,
+    aec: Option<Box<EchoCanceller>>,
+    reference: Vec<f32>,
+    cleaned: Vec<f32>,
     rate: u32,
     channels: usize,
     rs: Option<(dsp::Stream, dsp::Stream)>,
@@ -66,6 +72,10 @@ impl Processor {
         }
         Self {
             graph,
+            gain: Gain::new(),
+            aec: None,
+            reference: Vec::with_capacity(cap),
+            cleaned: Vec::with_capacity(cap),
             rate,
             channels: channels.max(1),
             rs: resample.then(|| (dsp::Stream::new(rate, RATE, 1), dsp::Stream::new(RATE, rate, 2))),
@@ -97,6 +107,21 @@ impl Processor {
         std::mem::swap(&mut self.graph, graph);
     }
 
+    /// Swaps the echo canceller (`None` = off); the caller gets the old one
+    /// back, to free it away from the audio thread.
+    pub fn exchange_aec(&mut self, aec: &mut Option<Box<EchoCanceller>>) {
+        std::mem::swap(&mut self.aec, aec);
+    }
+
+    pub fn echo_cancelling(&self) -> bool {
+        self.aec.is_some()
+    }
+
+    /// The digital volume, in dB, applied after the filter.
+    pub fn set_gain(&mut self, db: f32) {
+        self.gain.set(db);
+    }
+
     /// A settings change that keeps the graph's shape: new control values only.
     pub fn apply_controls(&mut self, spec: &GraphSpec) {
         self.graph.apply_controls(spec);
@@ -116,14 +141,20 @@ impl Processor {
         let in_peak = dsp::peak(&self.mono);
         match self.rs.as_mut() {
             None => {
+                cancel_echo(&mut self.aec, &mut self.mono, &mut self.reference, &mut self.cleaned);
                 run_graph(&mut self.graph, &self.mono, &mut self.out48);
+                let [l, r] = &mut self.out48;
+                self.gain.process(l, r);
                 interleave(&self.out48[0], &self.out48[1], 0, n, ch, output);
             }
             Some((rs_in, rs_out)) => {
                 rs_in.process(&[&self.mono], &mut self.fifo48);
                 if !self.fifo48[0].is_empty() {
+                    cancel_echo(&mut self.aec, &mut self.fifo48[0], &mut self.reference, &mut self.cleaned);
                     run_graph(&mut self.graph, &self.fifo48[0], &mut self.out48);
                     self.fifo48[0].clear();
+                    let [l, r] = &mut self.out48;
+                    self.gain.process(l, r);
                     rs_out.process(&[&self.out48[0], &self.out48[1]], &mut self.fifo_out);
                 }
                 let take = self.fifo_out[0].len().min(n);
@@ -152,6 +183,16 @@ impl Processor {
         }
         (in_peak, out_peak)
     }
+}
+
+/// Removes the speakers' echo from `mic` (48 kHz mono) in place.
+fn cancel_echo(aec: &mut Option<Box<EchoCanceller>>, mic: &mut [f32], reference: &mut Vec<f32>, out: &mut Vec<f32>) {
+    let Some(aec) = aec.as_mut() else { return };
+    reference.resize(mic.len(), 0.0);
+    out.resize(mic.len(), 0.0);
+    crate::echoref::pull(reference);
+    aec.process(mic, reference, out);
+    mic.copy_from_slice(out);
 }
 
 fn run_graph(graph: &mut Graph, x: &[f32], out: &mut [Vec<f32>; 2]) {

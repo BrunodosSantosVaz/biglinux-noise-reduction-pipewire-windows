@@ -48,6 +48,9 @@ VIAddVersionKey "FileDescription" "Redução de ruído do microfone (DFN3, DPDFN
 
 Section "Filtrar ruídos" SecMain
   SectionIn RO
+  ; The app lives in the notification area: close it so its files can be replaced.
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ${EXE}'
+  Pop $0
   ; v0.1.0 put the shortcut in the installing user's menu.
   Delete "$SMPROGRAMS\${APP}.lnk"
   SetShellVarContext all
@@ -71,6 +74,8 @@ Section "Filtrar ruídos" SecMain
   ExecWait '"$INSTDIR\${EXE}" --apo-register' $0
   !insertmacro AudioService start
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${EXE}"
+  ; Starts hidden in the notification area at every login, as the original does.
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "FiltrarRuidos" '"$INSTDIR\${EXE}" --tray'
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKLM "${KEY}" "DisplayName" "${APP}"
   WriteRegStr HKLM "${KEY}" "DisplayVersion" "${VERSION}"
@@ -83,6 +88,8 @@ Section "Filtrar ruídos" SecMain
 SectionEnd
 
 Section "Uninstall"
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM ${EXE}'
+  Pop $0
   SetShellVarContext all
   ; Every microphone gets its own effects back, then the filter is unregistered.
   ExecWait '"$INSTDIR\${EXE}" --apo-disable-all' $0
@@ -97,6 +104,7 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "${KEY}"
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "FiltrarRuidos"
   RMDir /r "$APPDATA\${DATA}"
   !insertmacro AudioService start
 SectionEnd
