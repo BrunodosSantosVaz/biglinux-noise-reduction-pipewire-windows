@@ -73,6 +73,9 @@ fn health_of(name: Option<&str>, render: bool, since: Instant) -> (Option<Endpoi
         } else {
             match shared::read_status(&ep.key()) {
                 Some(s) if s.processing_within(3_000) => Health::Working(s),
+                // Windows stops an idle filter (nothing plays, nothing records):
+                // it is still loaded while the audio host that wrote this lives.
+                Some(s) if pid_alive(s.pid) => Health::Working(s),
                 _ if since.elapsed() < GRACE => Health::Starting,
                 _ => Health::NotLoaded,
             }
@@ -83,6 +86,24 @@ fn health_of(name: Option<&str>, render: bool, since: Instant) -> (Option<Endpoi
     {
         let _ = (name, render, since);
         (None, Health::Unavailable)
+    }
+}
+
+/// Whether process `pid` exists (the audio host is protected: being refused
+/// access still means it is there).
+#[cfg(windows)]
+fn pid_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return GetLastError() == ERROR_ACCESS_DENIED;
+        }
+        let mut code = 0u32;
+        let ok = GetExitCodeProcess(h, &mut code) != 0 && code == 259;
+        CloseHandle(h);
+        ok
     }
 }
 

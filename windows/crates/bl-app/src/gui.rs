@@ -72,8 +72,13 @@ pub struct App {
     /// The range spinners (percent).
     limits: (u16, u16),
     level_sent: Option<LevelKey>,
+    /// The range the spinners were last filled from.
+    limits_of: Option<(f32, f32)>,
     icon: egui::TextureHandle,
     tray: Option<Tray>,
+    /// Started with `--tray`: the window goes to the notification area at once
+    /// (eframe shows it on the first frame whatever `with_visible` says).
+    hide_first: bool,
 }
 
 impl App {
@@ -110,8 +115,10 @@ impl App {
             cal_saved: true,
             limits: (80, 120),
             level_sent: None,
+            limits_of: None,
             icon,
             tray,
+            hide_first: cfg!(windows) && std::env::args().any(|a| a == "--tray"),
         };
         if !cfg!(windows) {
             app.devices.mode = Mode::Cable;
@@ -794,19 +801,31 @@ impl App {
         let d = self.level.digital_db();
         if (d - self.devices.digital_db).abs() > 0.05 {
             self.devices.digital_db = d;
-            self.devices.save();
-            self.mirror();
-            self.apply();
+            self.engine.set_gain(d);
+            // Saved once the calibration is over, not at every step of it.
+            if self.level.state().calibrating.is_none() {
+                self.devices.save();
+            }
         }
         // A finished calibration becomes this microphone's everyday volume.
         if !self.cal_saved
             && let Some(r) = self.level.state().result
         {
             self.cal_saved = true;
+            self.devices.save();
             if let (Ok(o), Some(key)) = (&r, self.mic_key())
                 && o.heard_speech
             {
-                self.settings.mic_calibration.devices.entry(key).or_default().start_round(o.volume, None);
+                // With limits drawn, the result is another place the person speaks
+                // from: the limits stretch to hold it (the original's "position"
+                // pass). Without limits it starts the microphone's everyday volume.
+                let entry = self.settings.mic_calibration.devices.entry(key).or_default();
+                if entry.window().is_some() {
+                    entry.add_place(o.volume, None);
+                    self.limits = entry.window().map_or(self.limits, |(l, h)| ((l * 100.0).round() as u16, (h * 100.0).round() as u16));
+                } else {
+                    entry.start_round(o.volume, None);
+                }
                 if let Err(e) = self.settings.save() {
                     log::warn!("save calibration: {e}");
                 }
@@ -924,7 +943,13 @@ impl App {
                     self.set_window_percent(None);
                 }
             }
-            if window.is_some() {
+            if let Some((lo, hi)) = window {
+                // The spinners show the saved range, and follow it when a
+                // calibration stretches it.
+                if self.limits_of != window {
+                    self.limits_of = window;
+                    self.limits = ((lo * 100.0).round() as u16, (hi * 100.0).round() as u16);
+                }
                 ui.horizontal(|ui| {
                     ui.label(tr("Minimum volume (%)"));
                     ui.add(egui::DragValue::new(&mut self.limits.0).range(0..=299));
@@ -1044,7 +1069,7 @@ impl App {
         }
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
+    fn page(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.image((self.icon.id(), egui::vec2(28.0, 28.0)));
@@ -1052,6 +1077,11 @@ impl App {
         });
         ui.add_space(8.0);
         group(ui, |ui| self.noise_group(ui));
+        group(ui, |ui| {
+            ui.strong(format!("🎤 {}", tr("Microphone")));
+            ui.add_space(4.0);
+            self.status(ui);
+        });
         group(ui, |ui| {
             self.echo_row(ui);
             ui.separator();
@@ -1086,7 +1116,15 @@ fn row(ui: &mut egui::Ui, id: &str, icon: &str, title: &str, value: &str, body: 
     let mut open = ui.data_mut(|d| d.get_persisted::<bool>(id)).unwrap_or(false);
     let width = ui.available_width();
     let head = ui.allocate_ui_with_layout(egui::vec2(width, 0.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.label(if open { "▼" } else { "▶" });
+        // Drawn, not typed: the font has no down-pointing triangle.
+        let (arrow, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+        let c = arrow.center();
+        let pts = if open {
+            vec![c + egui::vec2(-4.5, -2.5), c + egui::vec2(4.5, -2.5), c + egui::vec2(0.0, 3.5)]
+        } else {
+            vec![c + egui::vec2(-2.5, -4.5), c + egui::vec2(-2.5, 4.5), c + egui::vec2(3.5, 0.0)]
+        };
+        ui.painter().add(egui::Shape::convex_polygon(pts, ui.visuals().weak_text_color(), egui::Stroke::NONE));
         ui.vertical(|ui| {
             ui.strong(format!("{icon} {title}"));
             if !value.is_empty() {
@@ -1197,26 +1235,26 @@ impl eframe::App for App {
             self.poll_apo();
         }
         self.sync_level();
+        if std::mem::take(&mut self.hide_first) && self.tray.is_some() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
         // The window's close button leaves the app in the notification area.
         if self.tray.is_some() && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
         self.about_window(ctx);
-        egui::SidePanel::left("settings")
-            .exact_width(360.0)
-            .resizable(false)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| self.sidebar(ui));
-            });
         egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.add_space(8.0);
-                ui.heading(tr("Microphone"));
-                ui.add_space(6.0);
-                self.status(ui);
-                ui.add_space(8.0);
-                self.adjust_volume_ui(ui);
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                // One column, centred, as wide as a phone-sized settings page.
+                let side = ((ui.available_width() - 640.0) / 2.0).max(0.0);
+                ui.horizontal_top(|ui| {
+                    ui.add_space(side);
+                    ui.vertical(|ui| {
+                        ui.set_max_width(640.0_f32.min(ui.available_width()));
+                        self.page(ui);
+                    });
+                });
             });
         });
         let _ = self.dirty;

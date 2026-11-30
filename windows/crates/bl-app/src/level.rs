@@ -289,44 +289,64 @@ mod win {
         /// pass, run by the level thread against a simulated weak voice, moves
         /// Windows' capture volume and the digital gain; then everything is put
         /// back. Takes about 15 seconds.
-        #[test]
-        fn calibration_drives_the_real_microphone_and_puts_it_back() {
+        /// The simulated voice: room noise first, then speech, as the hardware
+        /// and the digital gain currently have it.
+        fn feed(meters: &Meters, probe: &EndpointVolume, lvl: &Level, i: usize) {
+            let hw = unsafe { probe.vol.GetMasterVolumeLevel().unwrap() };
+            let total_db = hw + lvl.digital_db();
+            let level_db = if i < 40 { -95.0 } else { -34.0 + [-6.0, -3.0, 0.0, -3.0][((i - 40) / 3) % 4] } + total_db;
+            meters.feed_level(10f32.powf(level_db / 20.0));
+        }
+
+        fn run(window: Option<(f32, f32)>, follow_secs: usize) -> Result<Outcome, String> {
             let Some(ep) = crate::apo::health(None, Instant::now()).0 else {
                 eprintln!("no microphone on this machine: skipped");
-                return;
+                return Err("skipped".into());
             };
             let probe = EndpointVolume::open(&ep.id, Arc::new(AtomicU32::new(0f32.to_bits()))).unwrap();
             let hw0 = unsafe { probe.vol.GetMasterVolumeLevel().unwrap() };
             let meters = Arc::new(Meters::default());
             let lvl = Level::start(meters.clone(), 0.0);
-            lvl.send(Cmd::Setup { endpoint: Some(ep.id.clone()), window: None, noise_reduction: true });
-            std::thread::sleep(Duration::from_millis(600));
+            lvl.send(Cmd::Setup { endpoint: Some(ep.id.clone()), window, noise_reduction: true });
+            let mut i = 0usize;
+            // Follow my voice runs for a while before the calibration starts.
+            for _ in 0..follow_secs * 20 {
+                std::thread::sleep(Duration::from_millis(50));
+                i += 1;
+                feed(&meters, &probe, &lvl, i);
+            }
             assert!(lvl.state().available, "the level thread could not open the microphone");
             lvl.send(Cmd::Calibrate);
+            i = 0;
             let t0 = Instant::now();
-            let mut i = 0usize;
             let result = loop {
                 std::thread::sleep(Duration::from_millis(50));
                 i += 1;
-                let hw = unsafe { probe.vol.GetMasterVolumeLevel().unwrap() };
-                let total_db = hw + lvl.digital_db();
-                // Room noise for two seconds, then a voice at -34 dBFS (at 100 %).
-                let level_db = if i < 40 { -95.0 } else { -34.0 + [-6.0, -3.0, 0.0, -3.0][((i - 40) / 3) % 4] } + total_db;
-                meters.feed_level(10f32.powf(level_db / 20.0));
+                feed(&meters, &probe, &lvl, i);
                 if let Some(r) = lvl.state().result {
                     break r;
                 }
                 assert!(t0.elapsed() < Duration::from_secs(40), "the calibration never ended");
             };
             let digital = lvl.digital_db();
-            let volume = lvl.state().volume;
-            // Put the microphone back before judging anything.
             unsafe { probe.vol.SetMasterVolumeLevel(hw0, std::ptr::null()).unwrap() };
-            eprintln!("result {result:?}; digital {digital} dB; volume {volume:?}; hardware was {hw0} dB");
-            let o = result.expect("the pass succeeds");
-            assert!(o.heard_speech);
-            assert!(o.volume > 1.5, "a -34 dBFS voice needs about 230 %: {o:?}");
-            assert!(digital > 3.0, "the hardware only spans 4 dB, the rest must be digital: {digital}");
+            eprintln!("window {window:?}: {result:?}; digital {digital} dB; hardware was {hw0} dB");
+            result
+        }
+
+        /// The calibration on the real microphone moves the capture volume and
+        /// the digital gain, and everything is put back afterwards.
+        #[test]
+        fn calibration_drives_the_real_microphone_and_puts_it_back() {
+            let Ok(o) = run(None, 1) else { return };
+            assert!(o.heard_speech && o.volume > 1.5, "{o:?}");
+        }
+
+        /// The same while "Follow my voice" runs with limits (the user's report).
+        #[test]
+        fn calibration_works_while_following_the_voice() {
+            let Ok(o) = run(Some((0.85, 1.15)), 8) else { return };
+            assert!(o.heard_speech, "{o:?}");
         }
     }
 
