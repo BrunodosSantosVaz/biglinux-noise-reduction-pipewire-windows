@@ -10,6 +10,7 @@
 //! decides between a live update and a reload.
 
 use crate::devices::{self, DeviceChoice, Mode};
+use bl_live::agc::Gain;
 use bl_live::chain::{RATE, mic_spec};
 use bl_live::dsp;
 use bl_aec::EchoCanceller;
@@ -31,6 +32,7 @@ const MONITOR_DELAY: usize = 2 * RATE as usize;
 pub struct Meters {
     input: AtomicU32,
     output: AtomicU32,
+    level: AtomicU32,
     pub running: AtomicBool,
     pub error: Mutex<Option<String>>,
 }
@@ -38,6 +40,16 @@ pub struct Meters {
 impl Meters {
     pub fn input_peak(&self) -> f32 {
         f32::from_bits(self.input.swap(0, Ordering::Relaxed))
+    }
+    /// Peak of what the level controller meters, since the last call: the
+    /// microphone as the other apps hear it (after the filter and the digital
+    /// volume), or the microphone itself with the APO, which Windows filters.
+    pub fn level_peak(&self) -> f32 {
+        f32::from_bits(self.level.swap(0, Ordering::Relaxed))
+    }
+    #[cfg(test)]
+    pub(crate) fn feed_level(&self, v: f32) {
+        Self::bump(&self.level, v);
     }
     pub fn output_peak(&self) -> f32 {
         f32::from_bits(self.output.swap(0, Ordering::Relaxed))
@@ -53,6 +65,7 @@ enum Cmd {
     Controls(GraphSpec),
     Graph(Box<Graph>),
     Aec(Option<Box<EchoCanceller>>),
+    Gain(f32),
     Monitor(Option<rtrb::Producer<f32>>, usize),
 }
 
@@ -189,6 +202,8 @@ struct Worker {
     out: Option<Playback>,
     monitor: Option<(rtrb::Producer<f32>, usize)>,
     meters: Arc<Meters>,
+    /// The digital part of the microphone volume: only on the microphone path.
+    gain: Option<Gain>,
 }
 
 impl Worker {
@@ -212,6 +227,11 @@ impl Worker {
                     Cmd::Controls(spec) => self.graph.apply_controls(&spec),
                     Cmd::Graph(g) => self.graph = *g,
                     Cmd::Aec(a) => self.aec = a,
+                    Cmd::Gain(db) => {
+                        if let Some(g) = self.gain.as_mut() {
+                            g.set(db);
+                        }
+                    }
                     Cmd::Monitor(p, d) => {
                         self.monitor = p.map(|mut p| {
                             for _ in 0..d {
@@ -263,7 +283,8 @@ impl Worker {
                 continue;
             }
             while fifo[0].len() >= BLOCK {
-                Meters::bump(&self.meters.input, dsp::peak(&fifo[0][..BLOCK]));
+                let in_peak = dsp::peak(&fifo[0][..BLOCK]);
+                Meters::bump(&self.meters.input, in_peak);
                 let mut gin: Vec<&[f32]> = Vec::with_capacity(k);
                 if let Some(aec) = self.aec.as_mut() {
                     let mut reference = [0.0f32; BLOCK];
@@ -289,7 +310,12 @@ impl Worker {
                 for f in &mut fifo {
                     f.drain(..BLOCK);
                 }
-                Meters::bump(&self.meters.output, dsp::peak(l).max(dsp::peak(r)));
+                if let Some(g) = self.gain.as_mut() {
+                    g.process(l, r);
+                }
+                let out_peak = dsp::peak(l).max(dsp::peak(r));
+                Meters::bump(&self.meters.output, out_peak);
+                Meters::bump(&self.meters.level, if self.out.is_some() { out_peak } else { in_peak });
                 if let Some((m, _)) = self.monitor.as_mut() {
                     for i in 0..BLOCK {
                         let _ = m.push(0.5 * (outs[0][i] + outs[1][i]));
@@ -403,6 +429,7 @@ impl Engine {
                 let g = Graph::build(&spec, RATE, &self.search)?;
                 let _ = p.tx.send(Cmd::Graph(Box::new(g)));
             }
+            let _ = p.tx.send(Cmd::Gain(d.digital_db));
             if p.aec != aec_on {
                 let _ = p.tx.send(Cmd::Aec(swap_aec));
                 p.aec = aec_on;
@@ -425,6 +452,8 @@ impl Engine {
             None // loopback capture is a WASAPI feature
         };
         let aec = if aec_on { Some(Box::new(self.load_aec()?)) } else { None };
+        let mut gain = Gain::new();
+        gain.set(d.digital_db);
         let graph = Graph::build(&spec, RATE, &self.search)?;
         let (st_in, input) = capture(&input, false)?;
         let (st_out, out) = playback(&output)?;
@@ -438,6 +467,7 @@ impl Engine {
                 out: Some(out),
                 monitor: None,
                 meters: self.mic_meters.clone(),
+                gain: Some(gain),
             },
             streams,
             spec,
@@ -470,6 +500,7 @@ impl Engine {
                 out: None,
                 monitor: None,
                 meters: self.mic_meters.clone(),
+                gain: None,
             },
             vec![st_in],
             spec,
@@ -517,6 +548,7 @@ impl Engine {
                 out: Some(out),
                 monitor: None,
                 meters: self.system_meters.clone(),
+                gain: None,
             },
             vec![st_in, st_out],
             spec,

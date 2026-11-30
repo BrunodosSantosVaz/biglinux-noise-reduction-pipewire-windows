@@ -9,7 +9,9 @@ mod devices;
 mod engine;
 mod gui;
 mod i18n;
+mod level;
 mod sysinfo;
+mod tray;
 
 use std::path::PathBuf;
 
@@ -50,15 +52,20 @@ fn main() -> eframe::Result {
     i18n::init();
     let (search, model) = resources();
     let engine = engine::Engine::new(search, model);
+    // `--tray` (the autostart) opens straight into the notification area.
+    let hidden = cfg!(windows) && args.iter().any(|a| a == "--tray");
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(i18n::tr("Filter noise"))
-            .with_inner_size([560.0, 760.0]),
+            .with_icon(tray::icon_data())
+            .with_visible(!hidden)
+            .with_inner_size([980.0, 720.0])
+            .with_min_inner_size([720.0, 520.0]),
         ..Default::default()
     };
     eframe::run_native(
         &i18n::tr("Filter noise"),
         options,
-        Box::new(|_cc| Ok(Box::new(gui::App::new(engine)))),
+        Box::new(|cc| Ok(Box::new(gui::App::new(engine, &cc.egui_ctx)))),
     )
 }

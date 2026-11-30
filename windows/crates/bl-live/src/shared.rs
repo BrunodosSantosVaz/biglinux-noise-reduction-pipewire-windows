@@ -31,6 +31,29 @@ pub fn write_settings(s: &AppSettings) -> io::Result<()> {
     write_atomic(&settings_file(), &bytes)
 }
 
+/// What the APO runs besides the original's settings: the Windows-only
+/// extras (automatic volume, echo cancellation).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Extras {
+    /// The part of the microphone volume the hardware cannot do (dB).
+    pub digital_db: f32,
+    /// Cancel the echo of the speakers (needs the APO on them too).
+    pub echo: bool,
+}
+
+pub fn extras_file() -> PathBuf {
+    dir().join("extras.json")
+}
+
+pub fn write_extras(e: &Extras) -> io::Result<()> {
+    write_atomic(&extras_file(), &serde_json::to_vec(e).map_err(io::Error::other)?)
+}
+
+pub fn read_extras() -> Extras {
+    std::fs::read(extras_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
 pub fn read_settings() -> Option<AppSettings> {
     let bytes = std::fs::read(settings_file()).ok()?;
     serde_json::from_slice(&bytes).ok()
@@ -65,6 +88,10 @@ pub struct ApoStatus {
     pub written_ms: u64,
     pub input_db: f32,
     pub output_db: f32,
+    /// The echo canceller runs on this microphone, and the reference from the
+    /// speakers' APO is arriving.
+    pub echo: bool,
+    pub echo_ref: bool,
     pub error: Option<String>,
 }
 

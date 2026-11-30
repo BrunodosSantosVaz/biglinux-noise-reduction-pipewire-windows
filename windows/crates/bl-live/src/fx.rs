@@ -18,6 +18,13 @@ use windows_sys::Win32::System::Registry::HKEY;
 /// The APO's COM class.
 pub const CLSID: &str = "{5D482C31-FCDD-426F-80AD-2496ABD91BE3}";
 
+/// PKEY_FX_EndpointEffectClsid: on a speaker the filter is an endpoint effect
+/// (EFX), which sees the final mix once, not one stream per application.
+pub const EFX: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7";
+/// PKEY_CompositeFX_EndpointEffectClsid
+pub const COMPOSITE_EFX: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15";
+/// PKEY_EFX_ProcessingModes_Supported_For_Streaming
+pub const EFX_MODES: &str = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},7";
 /// PKEY_FX_StreamEffectClsid
 pub const SFX: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},5";
 /// PKEY_CompositeFX_StreamEffectClsid
@@ -34,6 +41,8 @@ pub const DISABLE_SYSFX: &str = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5";
 pub struct Place {
     pub root: HKEY,
     pub base: &'static str,
+    /// A playback endpoint (the speakers' echo-reference tap).
+    pub render: bool,
 }
 
 // SAFETY: predefined root keys are process-wide constants.
@@ -44,7 +53,17 @@ impl Place {
     pub const SYSTEM: Place = Place {
         root: reg::HKEY_LOCAL_MACHINE,
         base: r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture",
+        render: false,
     };
+    pub const SYSTEM_RENDER: Place = Place {
+        root: reg::HKEY_LOCAL_MACHINE,
+        base: r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render",
+        render: true,
+    };
+    /// The (effect, composite list, supported modes) value names of this flow.
+    fn names(&self) -> [&'static str; 3] {
+        if self.render { [EFX, COMPOSITE_EFX, EFX_MODES] } else { [SFX, COMPOSITE_SFX, SFX_MODES] }
+    }
     fn fx(&self, key: &str) -> String {
         format!(r"{}\{{{key}}}\FxProperties", self.base)
     }
@@ -66,9 +85,10 @@ pub struct State {
 }
 
 pub fn state(place: Place, key: &str) -> State {
+    let [sfx, composite, _] = place.names();
     let ours = Key::open(place.root, &place.fx(key)).ok().flatten().is_some_and(|k| {
-        k.get_string(SFX).is_some_and(|v| v.eq_ignore_ascii_case(CLSID))
-            || k.get_multi(COMPOSITE_SFX)
+        k.get_string(sfx).is_some_and(|v| v.eq_ignore_ascii_case(CLSID))
+            || k.get_multi(composite)
                 .is_some_and(|l| l.iter().any(|v| v.eq_ignore_ascii_case(CLSID)))
     });
     let enhancements_off = Key::open(place.root, &place.props(key))
@@ -115,6 +135,7 @@ fn save(k: &Key, name: &str) -> io::Result<Option<Saved>> {
 /// Turns the filter on for endpoint `key` (needs administrator rights on the
 /// real endpoints). The audio service must be restarted to load it.
 pub fn enable(place: Place, key: &str) -> io::Result<()> {
+    let [sfx_name, composite_name, modes_name] = place.names();
     let fx = Key::create(place.root, &place.fx(key), place.privileged())?;
     let props = Key::create(place.root, &place.props(key), place.privileged())?;
     // Keep the first backup: a second "on" must not save our own values.
@@ -122,7 +143,7 @@ pub fn enable(place: Place, key: &str) -> io::Result<()> {
         Some(b) => b,
         None => {
             let mut b = Backup::default();
-            for name in [SFX, COMPOSITE_SFX, SFX_MODES] {
+            for name in [sfx_name, composite_name, modes_name] {
                 b.fx.insert(name.into(), save(&fx, name)?);
             }
             b.props.insert(DISABLE_SYSFX.into(), save(&props, DISABLE_SYSFX)?);
@@ -148,18 +169,18 @@ pub fn enable(place: Place, key: &str) -> io::Result<()> {
     let ours = |v: &String| v.eq_ignore_ascii_case(CLSID);
     // The driver's effects first (on a microphone array they form the beam),
     // then ours.
-    let mut chain: Vec<String> = saved_multi(COMPOSITE_SFX).into_iter().filter(|v| !ours(v)).collect();
+    let mut chain: Vec<String> = saved_multi(composite_name).into_iter().filter(|v| !ours(v)).collect();
     if chain.is_empty() {
-        chain.extend(saved_str(SFX).filter(|v| !ours(v) && !v.is_empty()));
+        chain.extend(saved_str(sfx_name).filter(|v| !ours(v) && !v.is_empty()));
     }
     chain.push(CLSID.into());
-    fx.set_string(SFX, CLSID)?;
-    fx.set(COMPOSITE_SFX, REG_MULTI_SZ, &reg::multi_sz(&chain))?;
-    let mut modes = saved_multi(SFX_MODES);
+    fx.set_string(sfx_name, CLSID)?;
+    fx.set(composite_name, REG_MULTI_SZ, &reg::multi_sz(&chain))?;
+    let mut modes = saved_multi(modes_name);
     if !modes.iter().any(|m| m.eq_ignore_ascii_case(MODE_DEFAULT)) {
         modes.push(MODE_DEFAULT.into());
     }
-    fx.set(SFX_MODES, REG_MULTI_SZ, &reg::multi_sz(&modes))?;
+    fx.set(modes_name, REG_MULTI_SZ, &reg::multi_sz(&modes))?;
     if props.get_dword(DISABLE_SYSFX).is_some_and(|v| v != 0) {
         props.set_dword(DISABLE_SYSFX, 0)?;
     }
@@ -184,20 +205,29 @@ pub fn disable(place: Place, key: &str) -> io::Result<()> {
         }
         None => {
             // No backup (removed by hand): take ours out, leave the rest.
-            if fx.get_string(SFX).is_some_and(|v| v.eq_ignore_ascii_case(CLSID)) {
-                fx.delete_value(SFX)?;
+            let [sfx_name, composite_name, _] = place.names();
+            if fx.get_string(sfx_name).is_some_and(|v| v.eq_ignore_ascii_case(CLSID)) {
+                fx.delete_value(sfx_name)?;
             }
-            if let Some(l) = fx.get_multi(COMPOSITE_SFX) {
+            if let Some(l) = fx.get_multi(composite_name) {
                 let rest: Vec<String> = l.into_iter().filter(|v| !v.eq_ignore_ascii_case(CLSID)).collect();
                 if rest.is_empty() {
-                    fx.delete_value(COMPOSITE_SFX)?;
+                    fx.delete_value(composite_name)?;
                 } else {
-                    fx.set(COMPOSITE_SFX, REG_MULTI_SZ, &reg::multi_sz(&rest))?;
+                    fx.set(composite_name, REG_MULTI_SZ, &reg::multi_sz(&rest))?;
                 }
             }
         }
     }
     Ok(())
+}
+
+/// Turns the filter off for `key` on whichever flow has that endpoint (the
+/// uninstaller knows only the backups' names).
+pub fn disable_anywhere(key: &str) -> io::Result<()> {
+    let capture = Place::SYSTEM;
+    let exists = Key::open(capture.root, &capture.fx(key)).ok().flatten().is_some();
+    disable(if exists { capture } else { Place::SYSTEM_RENDER }, key)
 }
 
 /// Endpoints the filter is on, by their backups.
@@ -231,7 +261,7 @@ mod tests {
     const BASE: &str = r"Software\FiltrarRuidosTest\Capture";
 
     fn place() -> Place {
-        Place { root: reg::HKEY_CURRENT_USER, base: BASE }
+        Place { root: reg::HKEY_CURRENT_USER, base: BASE, render: false }
     }
 
     #[test]
@@ -268,5 +298,21 @@ mod tests {
         assert!(enabled_endpoints().is_empty());
 
         let _ = reg::delete_tree(reg::HKEY_CURRENT_USER, r"Software\FiltrarRuidosTest");
+    }
+
+    #[test]
+    fn a_speaker_gets_the_endpoint_effect_not_the_stream_effect() {
+        crate::shared::test_dir();
+        let _ = reg::delete_tree(reg::HKEY_CURRENT_USER, r"Software\FiltrarRuidosTestOut");
+        let p = Place { root: reg::HKEY_CURRENT_USER, base: r"Software\FiltrarRuidosTestOut\Render", render: true };
+        let key = "66666666-2222-3333-4444-555555555555";
+        enable(p, key).unwrap();
+        assert!(state(p, key).ours);
+        let fx = Key::open(p.root, &p.fx(key)).unwrap().unwrap();
+        assert_eq!(fx.get_string(EFX).unwrap(), CLSID);
+        assert!(fx.get(SFX).unwrap().is_none());
+        disable(p, key).unwrap();
+        assert!(!state(p, key).ours);
+        let _ = reg::delete_tree(reg::HKEY_CURRENT_USER, r"Software\FiltrarRuidosTestOut");
     }
 }
